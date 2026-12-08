@@ -1,0 +1,154 @@
+<Window x:Class="PowerPlanHub.CompareWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:m="clr-namespace:PowerPlanHub.Models"
+        Title="Compare Power Plans"
+        Width="1040" Height="680" MinWidth="820" MinHeight="500"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Bg}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Plan Selectors -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="40" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                    BorderThickness="1" CornerRadius="10" Padding="12">
+                <StackPanel>
+                    <TextBlock Text="PLAN A (BASE)" FontSize="9.5" FontWeight="Bold"
+                               Foreground="{StaticResource Accent}" Margin="0,0,0,6" />
+                    <ComboBox x:Name="PlanACombo" DisplayMemberPath="Name" SelectionChanged="PlanCombo_SelectionChanged" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Grid.Column="1" Text="vs" FontSize="12" FontWeight="Bold"
+                       Foreground="{StaticResource Faint}" HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+
+            <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                    BorderThickness="1" CornerRadius="10" Padding="12">
+                <StackPanel>
+                    <TextBlock Text="PLAN B (COMPARE)" FontSize="9.5" FontWeight="Bold"
+                               Foreground="{StaticResource Green}" Margin="0,0,0,6" />
+                    <ComboBox x:Name="PlanBCombo" DisplayMemberPath="Name" SelectionChanged="PlanCombo_SelectionChanged" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Filter Bar -->
+        <DockPanel Grid.Row="1" Margin="0,0,0,10">
+            <CheckBox x:Name="DiffOnlyCheck" Content="Differences only" IsChecked="True"
+                      Checked="Filter_Changed" Unchecked="Filter_Changed"
+                      VerticalAlignment="Center" Margin="0,0,16,0" />
+            <CheckBox x:Name="ShowHiddenCheck" Content="Include hidden settings" IsChecked="False"
+                      Checked="Filter_Changed" Unchecked="Filter_Changed"
+                      VerticalAlignment="Center" Margin="0,0,16,0" />
+            <TextBox x:Name="SearchBox" Width="260" TextChanged="SearchBox_TextChanged"
+                     ToolTip="Filter settings by name or subgroup" />
+            <TextBlock x:Name="SummaryText" DockPanel.Dock="Right" Text="Loading…"
+                       FontSize="11.5" Foreground="{StaticResource Muted}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </DockPanel>
+
+        <!-- Column Headers -->
+        <Grid Grid.Row="2" Margin="14,0,22,5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.4*" />
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="1*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="SETTING" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Faint}" />
+            <TextBlock Grid.Column="1" Text="PLAN A  (AC  /  DC)" FontSize="9.5" FontWeight="Bold"
+                       Foreground="{StaticResource Accent}" />
+            <TextBlock Grid.Column="2" Text="PLAN B  (AC  /  DC)" FontSize="9.5" FontWeight="Bold"
+                       Foreground="{StaticResource Green}" />
+        </Grid>
+
+        <!-- Diff List -->
+        <Border Grid.Row="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                BorderThickness="1" CornerRadius="10" Padding="6">
+            <ListBox x:Name="DiffList">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type m:SettingDiffRow}">
+                        <Grid Margin="2,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.4*" />
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="1*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding SettingName}" FontSize="12.5" FontWeight="Medium"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding SubgroupName}" FontSize="10.5"
+                                           Foreground="{StaticResource Faint}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis">
+                                    <Run Text="AC: " Foreground="{StaticResource Faint}" />
+                                    <Run Text="{Binding PlanAAc, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+                                    <Run Text="DC: " Foreground="{StaticResource Faint}" />
+                                    <Run Text="{Binding PlanADc, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis">
+                                    <Run Text="AC: " Foreground="{StaticResource Faint}" />
+                                    <Run Text="{Binding PlanBAc, Mode=OneWay}">
+                                        <Run.Style>
+                                            <Style TargetType="Run">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding AcDiffers}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource Amber}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Run.Style>
+                                    </Run>
+                                </TextBlock>
+                                <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+                                    <Run Text="DC: " Foreground="{StaticResource Faint}" />
+                                    <Run Text="{Binding PlanBDc, Mode=OneWay}">
+                                        <Run.Style>
+                                            <Style TargetType="Run">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DcDiffers}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource Amber}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Run.Style>
+                                    </Run>
+                                </TextBlock>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Close" Click="Close_Click" Width="92" />
+        </StackPanel>
+    </Grid>
+</Window>

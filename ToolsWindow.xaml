@@ -1,0 +1,68 @@
+<Window x:Class="PowerPlanHub.ToolsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Power Diagnostics &amp; Tools"
+        Width="780" Height="560" MinWidth="640" MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Bg}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="POWER DIAGNOSTICS &amp; UTILITIES" FontSize="11" FontWeight="Bold"
+                       Foreground="{StaticResource Accent}" />
+            <TextBlock Text="Inspect wake sources, generate Windows power reports, or back up all plans."
+                       FontSize="12" Foreground="{StaticResource Muted}" Margin="0,3,0,0" />
+        </StackPanel>
+
+        <!-- Action Grid -->
+        <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="QUICK DIAGNOSTICS" FontSize="9.5" FontWeight="Bold"
+                           Foreground="{StaticResource Faint}" Margin="0,0,0,8" />
+                <WrapPanel Margin="0,0,0,10">
+                    <Button Content="Last Wake" Click="LastWake_Click" Margin="0,0,8,6" />
+                    <Button Content="Wake Timers" Click="WakeTimers_Click" Margin="0,0,8,6" />
+                    <Button Content="Wake-Armed Devices" Click="WakeDevices_Click" Margin="0,0,8,6" />
+                    <Button Content="Available Sleep States" Click="SleepStates_Click" Margin="0,0,8,6" />
+                </WrapPanel>
+
+                <TextBlock Text="REPORTS &amp; MAINTENANCE" FontSize="9.5" FontWeight="Bold"
+                           Foreground="{StaticResource Faint}" Margin="0,2,0,8" />
+                <WrapPanel>
+                    <Button Content="Battery Report (HTML)" Style="{StaticResource PrimaryButton}"
+                            Click="BatteryReport_Click" Margin="0,0,8,4" />
+                    <Button Content="Sleep Study (HTML)" Click="SleepStudy_Click" Margin="0,0,8,4" />
+                    <Button Content="Backup All Plans…" Click="BackupAll_Click" Margin="0,0,8,4" />
+                    <Button Content="Restore Default Schemes" Style="{StaticResource DangerButton}"
+                            Click="RestoreDefaults_Click" Margin="0,0,8,4" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Output Console -->
+        <Border Grid.Row="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+                BorderThickness="1" CornerRadius="10" Padding="12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBox x:Name="OutputBox" IsReadOnly="True" Background="Transparent" BorderThickness="0"
+                         FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource Text}"
+                         TextWrapping="Wrap"
+                         Text="Select a diagnostic tool above to run powercfg and view the output here." />
+            </ScrollViewer>
+        </Border>
+
+        <DockPanel Grid.Row="3" Margin="0,12,0,0">
+            <Button Content="Copy Output" Click="CopyOutput_Click" />
+            <Button Content="Close" Click="Close_Click" HorizontalAlignment="Right" Width="92" />
+        </DockPanel>
+    </Grid>
+</Window>
