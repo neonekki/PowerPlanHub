@@ -47,6 +47,9 @@ public static class PlanLoader
                     setting.Name = "Setting " + setting.SettingId[..8];
                 else if (IsPlaceholder(setting.Description, ""))
                     setting.Description = "";
+
+                // Values filled in above are the plan's current state, not user edits.
+                setting.ClearDirty();
             }
 
             group.Settings.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));

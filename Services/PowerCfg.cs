@@ -34,7 +34,13 @@ public static class PowerCfg
 
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
-            process.WaitForExit();
+
+            // powercfg can wedge on a broken scheme; never let the UI task hang forever.
+            if (!process.WaitForExit(15000))
+            {
+                try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
+                return (-1, "powercfg did not respond within 15 seconds.");
+            }
 
             var output = stdout.GetAwaiter().GetResult();
             if (string.IsNullOrWhiteSpace(output)) output = stderr.GetAwaiter().GetResult();
@@ -165,11 +171,38 @@ public static class PowerCfg
         public Dictionary<string, HarvestSetting> Settings { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
+    private static readonly object HarvestGate = new();
+    private static readonly Dictionary<string, PlanHarvest> HarvestCache = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Hidden settings have no friendly name or stored value in the registry - both only exist
     /// inside powercfg's resources. One /qh call fills those gaps and supplies option labels.
+    /// The result is cached per plan because /qh is by far the most expensive read.
     /// </summary>
     public static PlanHarvest Harvest(string planGuid)
+    {
+        lock (HarvestGate)
+        {
+            if (HarvestCache.TryGetValue(planGuid, out var cached)) return cached;
+        }
+
+        var harvest = HarvestCore(planGuid);
+
+        lock (HarvestGate) HarvestCache[planGuid] = harvest;
+        return harvest;
+    }
+
+    /// <summary>Drops cached harvest data after a plan is written to or the plan list changes.</summary>
+    public static void InvalidateHarvest(string? planGuid = null)
+    {
+        lock (HarvestGate)
+        {
+            if (string.IsNullOrEmpty(planGuid)) HarvestCache.Clear();
+            else HarvestCache.Remove(planGuid);
+        }
+    }
+
+    private static PlanHarvest HarvestCore(string planGuid)
     {
         var harvest = new PlanHarvest();
 

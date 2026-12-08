@@ -55,6 +55,9 @@ public sealed class PowerPlan : Observable
     }
 
     public string GuidLabel => Guid;
+
+    /// <summary>First eight hex characters, shown under the plan name.</summary>
+    public string ShortGuid => Guid.Length >= 8 ? Guid[..8].ToUpperInvariant() : Guid.ToUpperInvariant();
 }
 
 public sealed class PowerSubgroup
@@ -106,6 +109,16 @@ public sealed class PlanSetting : Observable
 
     public ValueEditor AcEditor { get; }
     public ValueEditor DcEditor { get; }
+
+    /// <summary>Which side changed since the last successful write to Windows.</summary>
+    public bool AcDirty { get; private set; }
+    public bool DcDirty { get; private set; }
+
+    public void ClearDirty()
+    {
+        AcDirty = false;
+        DcDirty = false;
+    }
 
     public event Action<PlanSetting>? Changed;
 
@@ -173,11 +186,13 @@ public sealed class PlanSetting : Observable
         {
             if (_ac == value) return;
             Ac = value;
+            AcDirty = true;
         }
         else
         {
             if (_dc == value) return;
             Dc = value;
+            DcDirty = true;
         }
         Raise(nameof(IsModified));
         Raise(nameof(ModifiedVisibility));

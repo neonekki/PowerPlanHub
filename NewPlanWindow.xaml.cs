@@ -16,7 +16,7 @@ public partial class NewPlanWindow : Window
     public NewPlanWindow(IReadOnlyList<PowerPlan> existingPlans, PowerPlan? currentPlan)
     {
         InitializeComponent();
-        SourceInitialized += (_, _) => Native.EnableDarkTitleBar(new WindowInteropHelper(this).Handle);
+        SourceInitialized += (_, _) => Native.ApplyWindowChrome(new WindowInteropHelper(this).Handle);
 
         var items = PowerCfg.GetTemplates().ToList();
         if (currentPlan != null)

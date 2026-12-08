@@ -10,7 +10,7 @@ namespace PowerPlanHub.ViewModels;
 public sealed class MainViewModel : Observable
 {
     private readonly DispatcherTimer _applyTimer;
-    private readonly DispatcherTimer _powerTimer;
+    private readonly DispatcherTimer _searchTimer;
     private readonly HashSet<PlanSetting> _dirty = new();
     private readonly List<PowerSubgroup> _groups = new();
     private readonly HashSet<string> _collapsedGroups = new(StringComparer.OrdinalIgnoreCase);
@@ -40,9 +40,13 @@ public sealed class MainViewModel : Observable
         _applyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         _applyTimer.Tick += ApplyTick;
 
-        _powerTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
-        _powerTimer.Tick += (_, _) => RefreshPowerStatus();
-        _powerTimer.Start();
+        _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+        _searchTimer.Tick += (_, _) =>
+        {
+            _searchTimer.Stop();
+            RebuildRows();
+        };
+
         RefreshPowerStatus();
     }
 
@@ -76,6 +80,7 @@ public sealed class MainViewModel : Observable
             Raise(nameof(CanActivate));
             Raise(nameof(CanDelete));
             Raise(nameof(HasSelectedPlan));
+            Raise(nameof(NoPlanVisibility));
             if (_loading) return;
 
             if (value == null)
@@ -89,6 +94,7 @@ public sealed class MainViewModel : Observable
     }
 
     public bool HasSelectedPlan => SelectedPlan != null;
+    public Visibility NoPlanVisibility => SelectedPlan == null ? Visibility.Visible : Visibility.Collapsed;
     public bool CanActivate => SelectedPlan != null && !SelectedPlan.IsActive;
     public bool CanDelete => SelectedPlan != null && !SelectedPlan.IsActive;
 
@@ -132,7 +138,8 @@ public sealed class MainViewModel : Observable
             if (!Set(ref _search, value)) return;
             Raise(nameof(SearchEmpty));
             Raise(nameof(HasSearch));
-            RebuildRows();
+            _searchTimer.Stop();
+            _searchTimer.Start();
         }
     }
 
@@ -269,15 +276,17 @@ public sealed class MainViewModel : Observable
         }
     }
 
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(string? selectGuid = null)
     {
         Status = "Reading power plans…";
-        await RefreshPlansAsync(null);
+        await RefreshPlansAsync(selectGuid);
         if (Plans.Count == 0) Status = "No power plans found on this PC.";
     }
 
     public async Task RefreshPlansAsync(string? selectGuid)
     {
+        PowerCfg.InvalidateHarvest();
+
         var target = selectGuid ?? SelectedPlan?.Guid;
         var plans = await Task.Run(PowerRegistry.ReadPlans);
 
@@ -312,6 +321,7 @@ public sealed class MainViewModel : Observable
         _groups.Clear();
         _dirty.Clear();
         _applyTimer.Stop();
+        _searchTimer.Stop();
         Rows.Clear();
         SubgroupFilters.Clear();
         SubgroupFilters.Add("All Subgroups");
@@ -373,7 +383,10 @@ public sealed class MainViewModel : Observable
         _groups.AddRange(groups);
         foreach (var group in _groups)
             foreach (var setting in group.Settings)
+            {
                 setting.Changed += OnSettingChanged;
+                setting.ClearDirty();
+            }
 
         var prevSubgroup = _selectedSubgroup;
         SubgroupFilters.Clear();
@@ -385,6 +398,19 @@ public sealed class MainViewModel : Observable
         Raise(nameof(SelectedSubgroup));
 
         RebuildRows();
+
+        // Rebuilding SubgroupFilters makes the ComboBox drop its selection; re-apply it
+        // after the dispatcher has processed the collection changes.
+        var selectedSubgroup = _selectedSubgroup;
+        _ = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!SubgroupFilters.Contains(selectedSubgroup)) return;
+            _selectedSubgroup = "";
+            Raise(nameof(SelectedSubgroup));
+            _selectedSubgroup = selectedSubgroup;
+            Raise(nameof(SelectedSubgroup));
+        }));
+
         IsBusy = false;
         Status = groups.Count == 0
             ? "No settings were found for this plan."
@@ -489,7 +515,11 @@ public sealed class MainViewModel : Observable
     private void OnSettingChanged(PlanSetting setting)
     {
         _dirty.Add(setting);
-        _modifiedSettings = _groups.SelectMany(g => g.Settings).Count(s => s.IsModified);
+        var modified = 0;
+        foreach (var group in _groups)
+            foreach (var candidate in group.Settings)
+                if (candidate.IsModified) modified++;
+        _modifiedSettings = modified;
         Raise(nameof(ModifiedBadgeLabel));
         if (InspectedSetting == setting) Raise(nameof(InspectedSetting));
         _applyTimer.Stop();
@@ -508,7 +538,20 @@ public sealed class MainViewModel : Observable
 
         var guid = plan.Guid;
         var isActive = plan.IsActive;
-        Status = $"Applying {batch.Count} {(batch.Count == 1 ? "change" : "changes")}…";
+
+        // Only write the side(s) the user actually changed.
+        var writes = batch
+            .Select(s => (Setting: s, Ac: s.AcDirty, Dc: s.DcDirty))
+            .Where(w => w.Ac || w.Dc)
+            .ToList();
+
+        if (writes.Count == 0)
+        {
+            Status = "Nothing to apply.";
+            return;
+        }
+
+        Status = $"Applying {writes.Count} {(writes.Count == 1 ? "change" : "changes")}…";
 
         string? failure;
         try
@@ -516,10 +559,14 @@ public sealed class MainViewModel : Observable
             failure = await Task.Run(() =>
             {
                 string? error = null;
-                foreach (var setting in batch)
+                foreach (var write in writes)
                 {
-                    error ??= PowerCfg.SetValue(guid, setting.SubgroupId, setting.SettingId, true, setting.Ac);
-                    error ??= PowerCfg.SetValue(guid, setting.SubgroupId, setting.SettingId, false, setting.Dc);
+                    if (write.Ac)
+                        error ??= PowerCfg.SetValue(guid, write.Setting.SubgroupId, write.Setting.SettingId,
+                            true, write.Setting.Ac);
+                    if (write.Dc)
+                        error ??= PowerCfg.SetValue(guid, write.Setting.SubgroupId, write.Setting.SettingId,
+                            false, write.Setting.Dc);
                     if (error != null) break;
                 }
                 if (error == null && isActive) error = PowerCfg.SetActive(guid);
@@ -531,9 +578,18 @@ public sealed class MainViewModel : Observable
             failure = ex.Message;
         }
 
-        Status = failure == null
-            ? $"Applied {batch.Count} {(batch.Count == 1 ? "change" : "changes")}."
-            : "Could not apply: " + failure;
+        if (failure == null)
+        {
+            foreach (var write in writes) write.Setting.ClearDirty();
+            PowerCfg.InvalidateHarvest(guid);
+            Status = $"Applied {writes.Count} {(writes.Count == 1 ? "change" : "changes")}.";
+        }
+        else
+        {
+            // Keep the edits pending so the next change retries them.
+            foreach (var write in writes) _dirty.Add(write.Setting);
+            Status = "Could not apply: " + failure;
+        }
     }
 
     public void BeginEditIdentity()

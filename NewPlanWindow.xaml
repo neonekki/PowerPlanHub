@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:m="clr-namespace:PowerPlanHub.Models"
         Title="New Power Plan"
-        Width="540" Height="540"
+        Width="560" Height="600"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{StaticResource Bg}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -17,44 +17,56 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock Text="CREATE NEW POWER PLAN" FontSize="11" FontWeight="Bold"
-                       Foreground="{StaticResource Accent}" />
-            <TextBlock Text="Choose a Windows preset or clone an existing plan." FontSize="12"
-                       Foreground="{StaticResource Muted}" Margin="0,3,0,0" />
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="Create a New Plan" Style="{StaticResource DisplayTitle}" />
+            <TextBlock Text="Choose a Windows preset or clone an existing plan."
+                       Style="{StaticResource Caption}" Margin="0,3,0,0" />
         </StackPanel>
 
         <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
-                BorderThickness="1" CornerRadius="10" Padding="8">
+                BorderThickness="1" CornerRadius="12" Padding="6">
             <ListBox x:Name="TemplateList" SelectionChanged="TemplateList_SelectionChanged">
                 <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type m:PowerTemplate}">
-                        <DockPanel>
-                            <Border DockPanel.Dock="Right" Padding="6,2" CornerRadius="4"
-                                    Background="{StaticResource AccentSoft}" VerticalAlignment="Center"
-                                    Margin="10,0,0,0">
-                                <TextBlock Text="{Binding Badge}" FontSize="9" FontWeight="Bold"
-                                           Foreground="{StaticResource Accent}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource PanelAlt}"
+                                    BorderBrush="{StaticResource Line}" BorderThickness="1" VerticalAlignment="Center">
+                                <Path Width="15" Height="16" Stretch="Uniform" Fill="{StaticResource Accent}"
+                                      Data="{StaticResource IconBolt}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="11,0,10,0" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{StaticResource Muted}"
                                            TextWrapping="Wrap" Margin="0,2,0,0" />
                             </StackPanel>
-                        </DockPanel>
+
+                            <Border Grid.Column="2" Style="{StaticResource Chip}" Background="{StaticResource AccentSoft}"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Badge}" FontSize="9" FontWeight="Bold"
+                                           Foreground="{StaticResource Accent}" />
+                            </Border>
+                        </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
         </Border>
 
         <Border Grid.Row="2" Margin="0,12,0,0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
-                BorderThickness="1" CornerRadius="10" Padding="12">
+                BorderThickness="1" CornerRadius="12" Padding="14">
             <StackPanel>
-                <TextBlock Text="PLAN NAME" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
-                <TextBox x:Name="NameBox" Margin="0,4,0,10" FontWeight="SemiBold" />
+                <TextBlock Text="PLAN NAME" Style="{StaticResource SectionLabel}" />
+                <TextBox x:Name="NameBox" Margin="0,4,0,11" FontWeight="SemiBold" />
 
-                <TextBlock Text="DESCRIPTION" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
-                <TextBox x:Name="DescBox" Margin="0,4,0,10" />
+                <TextBlock Text="DESCRIPTION" Style="{StaticResource SectionLabel}" />
+                <TextBox x:Name="DescBox" Margin="0,4,0,11" />
 
                 <CheckBox x:Name="ActivateCheck" Content="Activate this plan immediately" IsChecked="True" />
             </StackPanel>
@@ -62,7 +74,10 @@
 
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button Content="Cancel" Click="Cancel_Click" Margin="0,0,8,0" Width="88" />
-            <Button Content="Create Plan" Style="{StaticResource PrimaryButton}" Click="Create_Click" Width="116" />
+            <Button Style="{StaticResource PrimaryButton}" Click="Create_Click" Width="116">
+                <TextBlock Text="Create Plan"
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            </Button>
         </StackPanel>
     </Grid>
 </Window>

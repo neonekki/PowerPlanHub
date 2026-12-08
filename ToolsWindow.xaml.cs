@@ -16,7 +16,7 @@ public partial class ToolsWindow : Window
     {
         _vm = vm;
         InitializeComponent();
-        SourceInitialized += (_, _) => Native.EnableDarkTitleBar(new WindowInteropHelper(this).Handle);
+        SourceInitialized += (_, _) => Native.ApplyWindowChrome(new WindowInteropHelper(this).Handle);
     }
 
     private async Task RunQueryAsync(string title, params string[] args)

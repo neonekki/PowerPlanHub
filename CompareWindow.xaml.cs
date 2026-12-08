@@ -14,7 +14,7 @@ public partial class CompareWindow : Window
     public CompareWindow(IReadOnlyList<PowerPlan> plans, PowerPlan? selectedPlan)
     {
         InitializeComponent();
-        SourceInitialized += (_, _) => Native.EnableDarkTitleBar(new WindowInteropHelper(this).Handle);
+        SourceInitialized += (_, _) => Native.ApplyWindowChrome(new WindowInteropHelper(this).Handle);
 
         PlanACombo.ItemsSource = plans;
         PlanBCombo.ItemsSource = plans;

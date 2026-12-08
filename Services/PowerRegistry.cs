@@ -121,6 +121,7 @@ public static class PowerRegistry
                 setting.SetValue(true, ac);
                 setting.SetValue(false, dc);
                 setting.RefreshModifiedState();
+                setting.ClearDirty();
                 sub.Settings.Add(setting);
             }
 
@@ -173,8 +174,10 @@ public static class PowerRegistry
 
     private static bool IsHidden(RegistryKey key)
     {
+        // Bit 0 is the "hide from the UI" flag. A value of 0 (or no value) is visible;
+        // treating 0 as hidden wrongly hid settings such as "Hibernate after".
         if (!TryReadUInt(key, "Attributes", out uint attributes)) return false;
-        return attributes == 0 || (attributes & 1) == 1;
+        return (attributes & 1) == 1;
     }
 
     private static bool TryReadUInt(RegistryKey key, string name, out uint value)

@@ -94,6 +94,59 @@ internal static class Native
     [DllImport("dwmapi.dll")]
     internal static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Margins
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public NativePoint Reserved;
+        public NativePoint MaxSize;
+        public NativePoint MaxPosition;
+        public NativePoint MinTrackSize;
+        public NativePoint MaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public NativeRect Monitor;
+        public NativeRect Work;
+        public int Flags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
     internal static void EnableDarkTitleBar(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return;
@@ -101,6 +154,56 @@ internal static class Native
         // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win11 / Win10 20H1+), 19 = older Win10
         if (DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)) != 0)
             DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int));
+    }
+
+    /// <summary>Dark title bar plus the rounded window corners Windows 11 uses.</summary>
+    internal static void ApplyWindowChrome(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        EnableDarkTitleBar(hwnd);
+
+        // DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2 (Windows 11+; ignored elsewhere).
+        int round = 2;
+        DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
+    }
+
+    /// <summary>
+    /// Keeps a borderless (WindowChrome) window inside the monitor work area when maximized,
+    /// so it does not slide underneath the taskbar.
+    /// </summary>
+    internal static void ClampMaximizedToWorkArea(IntPtr hwnd, IntPtr lParam)
+    {
+        if (hwnd == IntPtr.Zero || lParam == IntPtr.Zero) return;
+
+        var monitor = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref info)) return;
+
+        var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        mmi.MaxPosition = new NativePoint { X = info.Work.Left, Y = info.Work.Top };
+        mmi.MaxSize = new NativePoint
+        {
+            X = info.Work.Right - info.Work.Left,
+            Y = info.Work.Bottom - info.Work.Top
+        };
+        Marshal.StructureToPtr(mmi, lParam, true);
+    }
+
+    /// <summary>
+    /// Paints the Windows 11 system backdrop (Mica by default) behind a transparent client area.
+    /// Returns false on Windows 10 or when the compositor declines; callers keep an opaque fallback.
+    /// </summary>
+    internal static bool EnableBackdrop(IntPtr hwnd, int type = 2)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+
+        // Extend the DWM frame over the whole client area so the backdrop is not clipped.
+        var margins = new Margins { Left = -1, Top = -1, Right = -1, Bottom = -1 };
+        DwmExtendFrameIntoClientArea(hwnd, ref margins);
+
+        // DWMWA_SYSTEMBACKDROP_TYPE = 38: 2 = Mica, 3 = Acrylic, 4 = Mica Alt.
+        int backdrop = type;
+        return DwmSetWindowAttribute(hwnd, 38, ref backdrop, sizeof(int)) == 0;
     }
 
     /// <summary>Enables a process privilege such as SeBackupPrivilege / SeRestorePrivilege.</summary>

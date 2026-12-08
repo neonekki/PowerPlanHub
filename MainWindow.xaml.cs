@@ -11,29 +11,105 @@ namespace PowerPlanHub;
 
 public partial class MainWindow : Window
 {
+    private const int WmPowerBroadcast = 0x0218;
+    private const int PbtApmPowerStatusChange = 0x000A;
+    private const int WmGetMinMaxInfo = 0x0024;
+
     private readonly MainViewModel _vm = new();
     private readonly string? _initialImport;
+    private readonly AppSettings _settings;
     private bool _allCollapsed;
+    private HwndSource? _hwndSource;
 
     public MainWindow(string? initialImport)
     {
         _initialImport = initialImport;
+        _settings = AppSettings.Load();
 
         InitializeComponent();
         DataContext = _vm;
 
+        ApplySavedWindowState();
+        _vm.FilterMode = (SettingFilterMode)_settings.FilterMode;
+
         SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(this).Handle;
-            Native.EnableDarkTitleBar(hwnd);
+            Native.ApplyWindowChrome(hwnd);
+
+            // Win11 Mica behind a transparent client area; the root border keeps an
+            // opaque-ish fallback so Windows 10 and older builds stay readable.
+            Native.EnableBackdrop(hwnd, 2);
+            _hwndSource = HwndSource.FromHwnd(hwnd);
+            if (_hwndSource?.CompositionTarget != null)
+                _hwndSource.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+
+            // Power status is pushed by Windows; no polling timer.
+            _hwndSource?.AddHook(WndProc);
         };
         StateChanged += OnWindowStateChanged;
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
+        Closed += OnClosed;
 
         AllowDrop = true;
         DragOver += OnDragOver;
         Drop += OnDrop;
+    }
+
+    private void ApplySavedWindowState()
+    {
+        if (_settings.HasPosition)
+        {
+            var workArea = SystemParameters.WorkArea;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = Math.Max(workArea.Left, Math.Min(_settings.Left!.Value, workArea.Right - 200));
+            Top = Math.Max(workArea.Top, Math.Min(_settings.Top!.Value, workArea.Bottom - 100));
+        }
+
+        Width = Math.Max(MinWidth, _settings.Width);
+        Height = Math.Max(MinHeight, _settings.Height);
+
+        if (_settings.Maximized) WindowState = WindowState.Maximized;
+
+        // The StateChanged handler may not have fired yet when restoring a maximized window.
+        RootBorder.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _hwndSource?.RemoveHook(WndProc);
+        SaveSettings();
+    }
+
+    private void SaveSettings()
+    {
+        var bounds = WindowState == WindowState.Normal
+            ? new Rect(Left, Top, Width, Height)
+            : RestoreBounds;
+
+        _settings.Width = bounds.Width;
+        _settings.Height = bounds.Height;
+        _settings.Left = bounds.Left;
+        _settings.Top = bounds.Top;
+        _settings.Maximized = WindowState == WindowState.Maximized;
+        _settings.LastPlanGuid = _vm.SelectedPlan?.Guid;
+        _settings.FilterMode = (int)_vm.FilterMode;
+        _settings.Save();
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmGetMinMaxInfo)
+        {
+            Native.ClampMaximizedToWorkArea(hwnd, lParam);
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        if (msg == WmPowerBroadcast && wParam.ToInt32() == PbtApmPowerStatusChange)
+            _vm.RefreshPowerStatus();
+        return IntPtr.Zero;
     }
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
@@ -43,7 +119,7 @@ public partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        await _vm.InitializeAsync();
+        await _vm.InitializeAsync(_settings.LastPlanGuid);
 
         if (_initialImport != null && File.Exists(_initialImport))
             await _vm.ImportAsync(_initialImport);
