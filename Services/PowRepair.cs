@@ -28,28 +28,37 @@ public static class PowRepair
         Native.EnablePrivilege("SeBackupPrivilege");
         Native.EnablePrivilege("SeRestorePrivilege");
 
-        var hiveName = "PPH_REPAIR_" + Guid.NewGuid().ToString("N")[..10];
-        var status = Native.RegLoadKey(Native.HKLM, hiveName, hivePath);
+        // The hive root of a foreign .pow often grants administrators read-only access, so ask for
+        // the maximum the ACL allows rather than for all access. Writes go through the subkeys,
+        // which are opened with backup/restore semantics.
+        var status = 0;
+        var root = IntPtr.Zero;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            status = Native.RegLoadAppKey(hivePath, out root, Native.MaximumAllowed, Native.RegProcessAppKey, 0);
+            if (status == 0) break;
+
+            status = Native.RegLoadAppKey(hivePath, out root, Native.KeyRead, Native.RegProcessAppKey, 0);
+            if (status == 0) break;
+
+            if (status != 32) break;
+            Thread.Sleep(150);
+        }
+
         if (status != 0)
         {
-            result.Error = "the file could not be mounted as a registry hive (error " + status + ")";
+            result.Error = status switch
+            {
+                5 => "access to the file was denied (error 5)",
+                32 => "the file is open in another program (error 32)",
+                _ => "the file could not be mounted as a registry hive (error " + status + ")"
+            };
             return result;
         }
 
-        var root = IntPtr.Zero;
         try
         {
-            status = Native.RegOpenKeyEx(Native.HKLM, hiveName, Native.BackupRestore, Native.KeyAllAccess, out root);
-            if (status != 0)
-                status = Native.RegOpenKeyEx(Native.HKLM, hiveName, 0, Native.KeyRead, out root);
-
-            if (status != 0)
-            {
-                result.Error = "the mounted hive could not be opened (error " + status + ")";
-                return result;
-            }
-
-            Walk(root, hiveName, 0, result);
+            Walk(root, "", 0, result);
             result.Ok = true;
         }
         catch (Exception ex)
@@ -58,8 +67,7 @@ public static class PowRepair
         }
         finally
         {
-            if (root != IntPtr.Zero) Native.RegCloseKey(root);
-            Unload(hiveName);
+            Close(root);
         }
 
         return result;
@@ -160,15 +168,14 @@ public static class PowRepair
         return Native.RegQueryValueEx(key, name, IntPtr.Zero, out type, data, ref length) == 0 ? data : null;
     }
 
-    private static bool Unload(string hiveName)
+    /// <summary>
+    /// Closing the app-key handle writes the hive back to the file and unloads it. There is no
+    /// separate unload call, so nothing can be left mounted under HKLM.
+    /// </summary>
+    private static void Close(IntPtr root)
     {
-        for (var attempt = 0; attempt < 20; attempt++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            if (Native.RegUnloadKey(Native.HKLM, hiveName) == 0) return true;
-            Thread.Sleep(250);
-        }
-        return false;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        Native.RegCloseKey(root);
     }
 }

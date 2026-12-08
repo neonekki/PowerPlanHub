@@ -48,11 +48,16 @@ internal static class Native
     [DllImport("ntdll.dll")]
     internal static extern int NtDeleteKey(IntPtr key);
 
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    internal static extern int RegLoadKey(IntPtr key, string subKey, string file);
+    /// <summary>
+    /// Loads a hive file without mounting it under HKLM. The hive is private to this process and
+    /// is written back and unloaded by RegCloseKey, so nothing is left behind if the app exits.
+    /// RegUnloadKey is not used: it is missing from advapi32.dll on recent Windows builds.
+    /// </summary>
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegLoadAppKeyW", SetLastError = true)]
+    internal static extern int RegLoadAppKey(string file, out IntPtr result, int access, int flags, int reserved);
 
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    internal static extern int RegUnloadKey(IntPtr key, string subKey);
+    internal const int RegProcessAppKey = 1;
+    internal const int MaximumAllowed = 0x02000000;
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegEnumKeyExW")]
     internal static extern int RegEnumKeyEx(IntPtr key, int index, StringBuilder name, ref int nameLength,

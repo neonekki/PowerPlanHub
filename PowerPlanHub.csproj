@@ -15,8 +15,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Product>Power Plan Hub</Product>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.0.1</Version>
+    <FileVersion>1.0.1.0</FileVersion>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
