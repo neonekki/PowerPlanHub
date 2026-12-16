@@ -2,14 +2,23 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ============================= Palette ============================= -->
-    <!-- Crisp obsidian dark theme. High contrast, zero compositor bloat. -->
-    <SolidColorBrush x:Key="Bg" Color="#FF09090B" />
-    <SolidColorBrush x:Key="Surface" Color="#FF0E0E11" />
-    <SolidColorBrush x:Key="Panel" Color="#FF131317" />
-    <SolidColorBrush x:Key="PanelAlt" Color="#FF1A1A20" />
-    <SolidColorBrush x:Key="PanelHover" Color="#FF24242C" />
-    <SolidColorBrush x:Key="Line" Color="#1FFFFFFF" />
-    <SolidColorBrush x:Key="LineStrong" Color="#38FFFFFF" />
+    <!-- Translucent black glass. Brushes carry alpha so Windows 11 Mica/Acrylic
+         and the ambient drifting glows shine through every panel. -->
+    <SolidColorBrush x:Key="Bg" Color="#FF000000" />
+    <SolidColorBrush x:Key="WindowGlass" Color="#00000000" />
+    <SolidColorBrush x:Key="Surface" Color="#8A050507" />
+    <SolidColorBrush x:Key="Panel" Color="#9E0C0C10" />
+    <SolidColorBrush x:Key="PanelAlt" Color="#BA16161B" />
+    <SolidColorBrush x:Key="PanelHover" Color="#E024242B" />
+    <SolidColorBrush x:Key="Line" Color="#21FFFFFF" />
+    <SolidColorBrush x:Key="LineStrong" Color="#3DFFFFFF" />
+
+    <!-- Specular top-edge glass border -->
+    <LinearGradientBrush x:Key="GlassBorder" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#36FFFFFF" Offset="0" />
+        <GradientStop Color="#14FFFFFF" Offset="0.35" />
+        <GradientStop Color="#12FFFFFF" Offset="1" />
+    </LinearGradientBrush>
 
     <SolidColorBrush x:Key="Text" Color="#FFF3F3F3" />
     <SolidColorBrush x:Key="Muted" Color="#FFA8A8A8" />
@@ -493,43 +502,53 @@
         </Setter>
     </Style>
 
-    <!-- ============================= Slider ============================= -->
-    <Style TargetType="Slider">
-        <Setter Property="Height" Value="24" />
+    <!-- ============================= ContextMenu (Dark Glass) ============================= -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="#F0121216" BorderBrush="{StaticResource GlassBorder}"
+                            BorderThickness="1" CornerRadius="10" Padding="4">
+                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="Padding" Value="12,7" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="Slider">
-                    <Grid VerticalAlignment="Center">
-                        <Border Height="4" CornerRadius="2" Background="#FF262626" VerticalAlignment="Center" />
-                        <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}">
-                            <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" IsTabStop="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Border Height="4" CornerRadius="2,0,0,2"
-                                                    Background="{StaticResource Accent}" VerticalAlignment="Center" />
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.DecreaseRepeatButton>
-                            <Track.Thumb>
-                                <Thumb>
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Border Width="14" Height="14" CornerRadius="7"
-                                                    Background="#FFF2F2F2" BorderBrush="{StaticResource Accent}"
-                                                    BorderThickness="2" />
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                            <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="Slider.IncreaseLarge" Opacity="0" Focusable="False"
-                                              IsTabStop="False" />
-                            </Track.IncreaseRepeatButton>
-                        </Track>
-                    </Grid>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource PanelHover}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.38" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="Separator">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Margin" Value="8,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Background="{StaticResource Line}" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

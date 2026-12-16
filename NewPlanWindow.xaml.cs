@@ -16,7 +16,17 @@ public partial class NewPlanWindow : Window
     public NewPlanWindow(IReadOnlyList<PowerPlan> existingPlans, PowerPlan? currentPlan)
     {
         InitializeComponent();
-        SourceInitialized += (_, _) => Native.ApplyWindowChrome(new WindowInteropHelper(this).Handle);
+        SourceInitialized += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            Native.ApplyWindowChrome(hwnd);
+            if (Native.EnableBackdrop(hwnd, 3))
+            {
+                var src = HwndSource.FromHwnd(hwnd);
+                if (src?.CompositionTarget != null)
+                    src.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+            }
+        };
 
         var items = PowerCfg.GetTemplates().ToList();
         if (currentPlan != null)

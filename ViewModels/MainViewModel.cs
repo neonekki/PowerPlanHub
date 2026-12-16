@@ -187,7 +187,10 @@ public sealed class MainViewModel : Observable
     }
 
     public bool HasSelectedPlan => SelectedPlan != null;
+    public bool HasPendingWrites => _dirty.Count > 0;
     public Visibility NoPlanVisibility => SelectedPlan == null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyFilterVisibility =>
+        SelectedPlan != null && !IsBusy && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool CanActivate => SelectedPlan != null && !SelectedPlan.IsActive;
     public bool CanDelete => SelectedPlan != null && !SelectedPlan.IsActive;
 
@@ -317,6 +320,7 @@ public sealed class MainViewModel : Observable
         {
             if (!Set(ref _isBusy, value)) return;
             Raise(nameof(BusyVisibility));
+            Raise(nameof(EmptyFilterVisibility));
         }
     }
 
@@ -602,6 +606,18 @@ public sealed class MainViewModel : Observable
         Raise(nameof(SettingsCountLabel));
         Raise(nameof(ModifiedBadgeLabel));
         Raise(nameof(CollapseToggleLabel));
+        Raise(nameof(EmptyFilterVisibility));
+    }
+
+    public void ClearFilters()
+    {
+        _search = "";
+        Raise(nameof(Search));
+        Raise(nameof(SearchEmpty));
+        Raise(nameof(HasSearch));
+        _selectedSubgroup = "All Subgroups";
+        Raise(nameof(SelectedSubgroup));
+        FilterMode = SettingFilterMode.VisibleOnly;
     }
 
     #endregion
@@ -764,10 +780,11 @@ public sealed class MainViewModel : Observable
         Status = "Name and description saved.";
     }
 
-    public async Task ActivateAsync()
+    public Task ActivateAsync() => SelectedPlan != null ? ActivatePlanAsync(SelectedPlan) : Task.CompletedTask;
+
+    public async Task ActivatePlanAsync(PowerPlan plan)
     {
-        var plan = SelectedPlan;
-        if (plan == null || plan.IsActive) return;
+        if (plan.IsActive) return;
 
         await FlushPendingWritesAsync();
         Status = $"Activating {plan.Name}…";
@@ -1079,6 +1096,25 @@ public sealed class MainViewModel : Observable
         private set => Set(ref _compareSummary, value);
     }
 
+    public bool HasCompareDiffs => CompareRows.Any(r => r.IsDifferent);
+
+    public void SwapComparePlans()
+    {
+        if (ComparePlanA == null || ComparePlanB == null || ComparePlanA == ComparePlanB) return;
+        _compareSyncing = true;
+        try
+        {
+            var a = _comparePlanA;
+            ComparePlanA = _comparePlanB;
+            ComparePlanB = a;
+        }
+        finally
+        {
+            _compareSyncing = false;
+        }
+        _ = LoadComparisonAsync();
+    }
+
     private void EnsureCompareSelection()
     {
         if (Plans.Count < 2)
@@ -1111,8 +1147,18 @@ public sealed class MainViewModel : Observable
 
         var planA = ComparePlanA;
         var planB = ComparePlanB;
+        if (planA.Guid.Equals(planB.Guid, StringComparison.OrdinalIgnoreCase))
+        {
+            _allDiffRows.Clear();
+            CompareRows.Clear();
+            CompareSummary = "Select two different plans to compare.";
+            Raise(nameof(HasCompareDiffs));
+            return;
+        }
+
         CompareSummary = "Comparing…";
         CompareRows.Clear();
+        Raise(nameof(HasCompareDiffs));
 
         var (groupsA, groupsB) = await Task.Run(() =>
             (PowerApi.LoadSubgroups(planA.Guid), PowerApi.LoadSubgroups(planB.Guid)));
@@ -1171,6 +1217,51 @@ public sealed class MainViewModel : Observable
 
         int totalDiffs = _allDiffRows.Count(r => r.IsDifferent && (_compareIncludeHidden || !r.IsHidden));
         CompareSummary = $"{CompareRows.Count} shown · {totalDiffs} differences";
+        Raise(nameof(HasCompareDiffs));
+    }
+
+    public async Task CopyAllDiffsToPlanAAsync()
+    {
+        var planA = ComparePlanA;
+        var targets = CompareRows.Where(r => r.IsDifferent).ToList();
+        if (planA == null || targets.Count == 0) return;
+
+        IsBusy = true;
+        Status = $"Copying {targets.Count} settings to {planA.Name}…";
+
+        var err = await Task.Run(() =>
+        {
+            string? e = null;
+            foreach (var row in targets)
+            {
+                if (row.AcDiffers) e ??= PowerApi.SetValue(planA.Guid, row.SubgroupId, row.SettingId, true, row.RawBAc);
+                if (row.DcDiffers) e ??= PowerApi.SetValue(planA.Guid, row.SubgroupId, row.SettingId, false, row.RawBDc);
+                if (e != null) break;
+            }
+            if (e == null && planA.IsActive) e = PowerApi.SetActive(planA.Guid);
+            return e;
+        });
+
+        IsBusy = false;
+        if (err != null)
+        {
+            Status = "Could not copy settings: " + err;
+            return;
+        }
+
+        foreach (var row in targets)
+        {
+            row.PlanAAc = row.PlanBAc;
+            row.PlanADc = row.PlanBDc;
+            row.AcDiffers = false;
+            row.DcDiffers = false;
+        }
+        ApplyCompareFilter();
+
+        if (SelectedPlan?.Guid.Equals(planA.Guid, StringComparison.OrdinalIgnoreCase) == true)
+            await LoadPlanAsync(planA);
+
+        Status = $"Copied {targets.Count} settings into {planA.Name}.";
     }
 
     public async Task CopyDiffRowToPlanAAsync(SettingDiffRow row)

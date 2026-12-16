@@ -5,7 +5,7 @@
         Title="New Power Plan"
         Width="560" Height="600"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
-        Background="{StaticResource Bg}"
+        Background="#A6000000"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
 

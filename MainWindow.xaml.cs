@@ -40,7 +40,15 @@ public partial class MainWindow : Window
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             Native.ApplyWindowChrome(hwnd);
+
+            // Request Windows 11 Acrylic blur (3), falling back to Mica (2); RootBorder keeps a dark translucent tint.
+            if (!Native.EnableBackdrop(hwnd, 3))
+                Native.EnableBackdrop(hwnd, 2);
+
             _hwndSource = HwndSource.FromHwnd(hwnd);
+            if (_hwndSource?.CompositionTarget != null)
+                _hwndSource.CompositionTarget.BackgroundColor = Colors.Transparent;
+
             _hwndSource?.AddHook(WndProc);
         };
 
@@ -71,15 +79,14 @@ public partial class MainWindow : Window
         Height = Math.Max(MinHeight, _settings.Height);
 
         if (_settings.Maximized) WindowState = WindowState.Maximized;
-        UpdateMaximizeGlyph();
+        UpdateWindowChromeState();
     }
 
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (_flushedOnClose) return;
+        if (_flushedOnClose || !_vm.HasPendingWrites) return;
         _flushedOnClose = true;
 
-        // Flush any debounced edits before shutting down so nothing is lost.
         e.Cancel = true;
         await _vm.FlushPendingWritesAsync();
         Close();
@@ -122,11 +129,13 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    private void OnWindowStateChanged(object? sender, EventArgs e) => UpdateMaximizeGlyph();
+    private void OnWindowStateChanged(object? sender, EventArgs e) => UpdateWindowChromeState();
 
-    private void UpdateMaximizeGlyph()
+    private void UpdateWindowChromeState()
     {
-        var key = WindowState == WindowState.Maximized ? "IconRestore" : "IconMaximize";
+        bool maxed = WindowState == WindowState.Maximized;
+        RootBorder.BorderThickness = maxed ? new Thickness(0) : new Thickness(1);
+        var key = maxed ? "IconRestore" : "IconMaximize";
         if (TryFindResource(key) is Geometry geo) MaximizeGlyph.Data = geo;
     }
 
@@ -171,10 +180,28 @@ public partial class MainWindow : Window
 
     private void NumericBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || sender is not TextBox tb) return;
-        BindingOperations.GetBindingExpression(tb, TextBox.TextProperty)?.UpdateSource();
-        Keyboard.ClearFocus();
-        e.Handled = true;
+        if (sender is not TextBox tb) return;
+
+        if (e.Key == Key.Enter)
+        {
+            BindingOperations.GetBindingExpression(tb, TextBox.TextProperty)?.UpdateSource();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            BindingOperations.GetBindingExpression(tb, TextBox.TextProperty)?.UpdateTarget();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+        else if ((e.Key == Key.Up || e.Key == Key.Down) && tb.DataContext is ValueEditor editor)
+        {
+            int dir = e.Key == Key.Up ? 1 : -1;
+            int mult = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? 10 : 1;
+            editor.Step(dir, mult);
+            tb.CaretIndex = tb.Text.Length;
+            e.Handled = true;
+        }
     }
 
     private async void IdentityBox_KeyDown(object sender, KeyEventArgs e)
@@ -226,6 +253,12 @@ public partial class MainWindow : Window
     #endregion
 
     #region Plans & Settings Actions
+
+    private async void PlansList_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.SelectedPlan != null && !_vm.SelectedPlan.IsActive)
+            await _vm.ActivatePlanAsync(_vm.SelectedPlan);
+    }
 
     private async void Import_Click(object sender, RoutedEventArgs e)
     {
@@ -309,6 +342,13 @@ public partial class MainWindow : Window
         TryCopy(_vm.PlanGuidLabel, "Copied GUID: " + _vm.PlanGuidLabel);
     }
 
+    private void CopySettingGuid_Click(object sender, RoutedEventArgs e)
+    {
+        var id = _vm.InspectedSetting?.SettingId;
+        if (string.IsNullOrEmpty(id)) return;
+        TryCopy(id, "Copied Setting GUID: " + id);
+    }
+
     private void CopyReport_Click(object sender, RoutedEventArgs e)
         => TryCopy(_vm.Report, "Import report copied to clipboard.");
 
@@ -319,6 +359,8 @@ public partial class MainWindow : Window
         _vm.Search = "";
         SearchBox.Focus();
     }
+
+    private void ResetFilters_Click(object sender, RoutedEventArgs e) => _vm.ClearFilters();
 
     private void GroupHeader_Click(object sender, RoutedEventArgs e)
     {
@@ -361,11 +403,16 @@ public partial class MainWindow : Window
 
     #region Compare & Diagnostics Actions
 
+    private void SwapCompare_Click(object sender, RoutedEventArgs e) => _vm.SwapComparePlans();
+
     private async void CopyDiffToPlanA_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: SettingDiffRow row })
             await _vm.CopyDiffRowToPlanAAsync(row);
     }
+
+    private async void CopyAllDiffsToPlanA_Click(object sender, RoutedEventArgs e)
+        => await _vm.CopyAllDiffsToPlanAAsync();
 
     private async void LastWake_Click(object sender, RoutedEventArgs e)
         => await _vm.RunDiagnosticQueryAsync("Last Wake Source", "/lastwake");

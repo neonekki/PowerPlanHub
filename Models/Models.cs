@@ -254,11 +254,17 @@ public sealed class ValueEditor : Observable
     public Visibility EnumeratedVisibility => IsEnumerated ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NumericVisibility => IsEnumerated ? Visibility.Collapsed : Visibility.Visible;
 
-    // Only show a slider when the range is practical to drag (e.g. 0-100%, 0-10000).
-    public Visibility SliderVisibility =>
-        !IsEnumerated && _owner.Max > _owner.Min && (_owner.Max - _owner.Min) <= 10_000
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+    public string RangeHint
+    {
+        get
+        {
+            if (IsEnumerated) return $"{Options.Count} options";
+            var range = _owner.Max > _owner.Min ? $"Range: {_owner.Min} – {_owner.Max}" : "Numeric value";
+            var step = _owner.Increment > 1 ? $" (step {_owner.Increment})" : "";
+            var unit = !string.IsNullOrEmpty(Units) ? $" {Units}" : "";
+            return $"{range}{unit}{step} · Use ↑/↓ to step, Enter to apply";
+        }
+    }
 
     public uint Raw
     {
@@ -266,13 +272,14 @@ public sealed class ValueEditor : Observable
         set => _owner.SetValue(_isAc, value);
     }
 
-    public double Value
+    public void Step(int direction, int multiplier = 1)
     {
-        get => Raw;
-        set => Raw = Clamp(value);
+        if (IsEnumerated) return;
+        double delta = (double)Increment * direction * multiplier;
+        Raw = Clamp((double)Raw + delta);
     }
 
-    /// <summary>Safe text binding for numeric TextBoxes: rejects garbage input and snaps back cleanly.</summary>
+    /// <summary>Safe text binding for numeric TextBoxes: rejects garbage input and clamps to Min..Max.</summary>
     public string TextValue
     {
         get => Raw.ToString(CultureInfo.InvariantCulture);
@@ -280,8 +287,7 @@ public sealed class ValueEditor : Observable
         {
             if (double.TryParse(value?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
                 Raw = Clamp(parsed);
-            else
-                Raise(); // Snap back to current valid value.
+            Raise();
         }
     }
 
@@ -303,7 +309,6 @@ public sealed class ValueEditor : Observable
     internal void NotifyAll()
     {
         Raise(nameof(Raw));
-        Raise(nameof(Value));
         Raise(nameof(TextValue));
     }
 }
