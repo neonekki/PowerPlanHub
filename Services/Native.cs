@@ -14,6 +14,7 @@ internal static class Native
     internal const int RegSz = 1;
     internal const int RegBinary = 3;
     internal const int RegDword = 4;
+    internal const int RegQword = 11;
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private struct TokenPrivileges

@@ -1,7 +1,11 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using Microsoft.Win32;
 using PowerPlanHub.Models;
 using PowerPlanHub.Services;
@@ -18,8 +22,8 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm = new();
     private readonly string? _initialImport;
     private readonly AppSettings _settings;
-    private bool _allCollapsed;
     private HwndSource? _hwndSource;
+    private bool _flushedOnClose;
 
     public MainWindow(string? initialImport)
     {
@@ -36,24 +40,20 @@ public partial class MainWindow : Window
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             Native.ApplyWindowChrome(hwnd);
-
-            // Win11 Mica behind a transparent client area; the root border keeps an
-            // opaque-ish fallback so Windows 10 and older builds stay readable.
-            Native.EnableBackdrop(hwnd, 2);
             _hwndSource = HwndSource.FromHwnd(hwnd);
-            if (_hwndSource?.CompositionTarget != null)
-                _hwndSource.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
-
-            // Power status is pushed by Windows; no polling timer.
             _hwndSource?.AddHook(WndProc);
         };
+
         StateChanged += OnWindowStateChanged;
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
+        Closing += OnClosing;
         Closed += OnClosed;
 
         AllowDrop = true;
+        DragEnter += OnDragEnter;
         DragOver += OnDragOver;
+        DragLeave += OnDragLeave;
         Drop += OnDrop;
     }
 
@@ -71,9 +71,18 @@ public partial class MainWindow : Window
         Height = Math.Max(MinHeight, _settings.Height);
 
         if (_settings.Maximized) WindowState = WindowState.Maximized;
+        UpdateMaximizeGlyph();
+    }
 
-        // The StateChanged handler may not have fired yet when restoring a maximized window.
-        RootBorder.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+    private async void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (_flushedOnClose) return;
+        _flushedOnClose = true;
+
+        // Flush any debounced edits before shutting down so nothing is lost.
+        e.Cancel = true;
+        await _vm.FlushPendingWritesAsync();
+        Close();
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -109,12 +118,16 @@ public partial class MainWindow : Window
 
         if (msg == WmPowerBroadcast && wParam.ToInt32() == PbtApmPowerStatusChange)
             _vm.RefreshPowerStatus();
+
         return IntPtr.Zero;
     }
 
-    private void OnWindowStateChanged(object? sender, EventArgs e)
+    private void OnWindowStateChanged(object? sender, EventArgs e) => UpdateMaximizeGlyph();
+
+    private void UpdateMaximizeGlyph()
     {
-        RootBorder.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+        var key = WindowState == WindowState.Maximized ? "IconRestore" : "IconMaximize";
+        if (TryFindResource(key) is Geometry geo) MaximizeGlyph.Data = geo;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -122,13 +135,14 @@ public partial class MainWindow : Window
         await _vm.InitializeAsync(_settings.LastPlanGuid);
 
         if (_initialImport != null && File.Exists(_initialImport))
-            await _vm.ImportAsync(_initialImport);
+            await _vm.ImportManyAsync(new[] { _initialImport });
     }
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
+            _vm.ActiveSection = AppSection.Plans;
             SearchBox.Focus();
             SearchBox.SelectAll();
             e.Handled = true;
@@ -136,10 +150,48 @@ public partial class MainWindow : Window
         else if (e.Key == Key.F5)
         {
             await _vm.RefreshPlansAsync(null);
+            _vm.RefreshPowerStatus();
             _vm.Status = "Plan list refreshed.";
             e.Handled = true;
         }
+        else if (e.Key == Key.Escape)
+        {
+            if (_vm.IsEditingIdentity)
+            {
+                _vm.CancelEditIdentity();
+                e.Handled = true;
+            }
+            else if (SearchBox.IsKeyboardFocusWithin && !string.IsNullOrEmpty(_vm.Search))
+            {
+                _vm.Search = "";
+                e.Handled = true;
+            }
+        }
     }
+
+    private void NumericBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox tb) return;
+        BindingOperations.GetBindingExpression(tb, TextBox.TextProperty)?.UpdateSource();
+        Keyboard.ClearFocus();
+        e.Handled = true;
+    }
+
+    private async void IdentityBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await _vm.SavePlanNameAsync();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            _vm.CancelEditIdentity();
+        }
+    }
+
+    #region Caption & Drag-Drop
 
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
@@ -148,34 +200,48 @@ public partial class MainWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
+    private void OnDragEnter(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            DropOverlay.Visibility = Visibility.Visible;
+    }
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
+    private void OnDragLeave(object sender, DragEventArgs e) => DropOverlay.Visibility = Visibility.Collapsed;
+
     private async void OnDrop(object sender, DragEventArgs e)
     {
+        DropOverlay.Visibility = Visibility.Collapsed;
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
 
-        var path = files.FirstOrDefault(f => f.EndsWith(".pow", StringComparison.OrdinalIgnoreCase)) ?? files[0];
-        await _vm.ImportAsync(path);
+        var pows = files.Where(f => f.EndsWith(".pow", StringComparison.OrdinalIgnoreCase)).ToArray();
+        await _vm.ImportManyAsync(pows.Length > 0 ? pows : new[] { files[0] });
     }
+
+    #endregion
+
+    #region Plans & Settings Actions
 
     private async void Import_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Select a power plan to import",
+            Title = "Select power plan(s) to import",
             Filter = "Power plan (*.pow)|*.pow|All files (*.*)|*.*",
+            Multiselect = true,
             CheckFileExists = true,
         };
 
-        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "Downloads");
+        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         if (Directory.Exists(downloads)) dialog.InitialDirectory = downloads;
 
-        if (dialog.ShowDialog(this) == true) await _vm.ImportAsync(dialog.FileName);
+        if (dialog.ShowDialog(this) == true)
+            await _vm.ImportManyAsync(dialog.FileNames);
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
@@ -191,33 +257,20 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
 
         await _vm.CreateFromTemplateAsync(dlg.SelectedTemplateGuid, dlg.PlanName, dlg.PlanDescription, dlg.ActivateImmediately);
-    }
-
-    private void Compare_Click(object sender, RoutedEventArgs e)
-    {
-        if (_vm.Plans.Count < 2)
-        {
-            _vm.Status = "At least two power plans are needed to compare.";
-            return;
-        }
-        var dlg = new CompareWindow(_vm.Plans.ToList(), _vm.SelectedPlan) { Owner = this };
-        dlg.ShowDialog();
-    }
-
-    private void Tools_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new ToolsWindow(_vm) { Owner = this };
-        dlg.ShowDialog();
+        _vm.ActiveSection = AppSection.Plans;
     }
 
     private async void Activate_Click(object sender, RoutedEventArgs e) => await _vm.ActivateAsync();
 
-    private void EditIdentity_Click(object sender, RoutedEventArgs e) => _vm.BeginEditIdentity();
+    private void EditIdentity_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.BeginEditIdentity();
+        EditNameBox.Focus();
+        EditNameBox.SelectAll();
+    }
 
     private void CancelEditIdentity_Click(object sender, RoutedEventArgs e) => _vm.CancelEditIdentity();
-
     private async void SaveName_Click(object sender, RoutedEventArgs e) => await _vm.SavePlanNameAsync();
-
     private async void Duplicate_Click(object sender, RoutedEventArgs e) => await _vm.DuplicateAsync();
 
     private async void Delete_Click(object sender, RoutedEventArgs e)
@@ -253,29 +306,11 @@ public partial class MainWindow : Window
     private void CopyGuid_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(_vm.PlanGuidLabel)) return;
-        try
-        {
-            Clipboard.SetText(_vm.PlanGuidLabel);
-            _vm.Status = "Copied GUID: " + _vm.PlanGuidLabel;
-        }
-        catch (Exception ex)
-        {
-            _vm.Status = "Could not copy GUID: " + ex.Message;
-        }
+        TryCopy(_vm.PlanGuidLabel, "Copied GUID: " + _vm.PlanGuidLabel);
     }
 
     private void CopyReport_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            Clipboard.SetText(_vm.Report);
-            _vm.Status = "Import report copied to the clipboard.";
-        }
-        catch (Exception ex)
-        {
-            _vm.Status = "Could not copy the report: " + ex.Message;
-        }
-    }
+        => TryCopy(_vm.Report, "Import report copied to clipboard.");
 
     private void DismissReport_Click(object sender, RoutedEventArgs e) => _vm.DismissReport();
 
@@ -291,12 +326,7 @@ public partial class MainWindow : Window
             _vm.ToggleGroup(header);
     }
 
-    private void ToggleAllGroups_Click(object sender, RoutedEventArgs e)
-    {
-        if (_allCollapsed) _vm.ExpandAllGroups();
-        else _vm.CollapseAllGroups();
-        _allCollapsed = !_allCollapsed;
-    }
+    private void ToggleAllGroups_Click(object sender, RoutedEventArgs e) => _vm.ToggleAllGroups();
 
     private void SyncAcToDc_Click(object sender, RoutedEventArgs e)
     {
@@ -325,6 +355,97 @@ public partial class MainWindow : Window
             "Power Plan Hub", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
 
         if (answer == MessageBoxResult.Yes) _vm.ResetAllToDefault();
+    }
+
+    #endregion
+
+    #region Compare & Diagnostics Actions
+
+    private async void CopyDiffToPlanA_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SettingDiffRow row })
+            await _vm.CopyDiffRowToPlanAAsync(row);
+    }
+
+    private async void LastWake_Click(object sender, RoutedEventArgs e)
+        => await _vm.RunDiagnosticQueryAsync("Last Wake Source", "/lastwake");
+
+    private async void WakeTimers_Click(object sender, RoutedEventArgs e)
+        => await _vm.RunDiagnosticQueryAsync("Active Wake Timers", "/waketimers");
+
+    private async void WakeDevices_Click(object sender, RoutedEventArgs e)
+        => await _vm.RunDiagnosticQueryAsync("Wake-Armed Devices", "/devicequery", "wake_armed");
+
+    private async void SleepStates_Click(object sender, RoutedEventArgs e)
+        => await _vm.RunDiagnosticQueryAsync("Available Sleep States", "/availablesleepstates");
+
+    private async void BatteryReport_Click(object sender, RoutedEventArgs e)
+        => await _vm.RunHtmlReportAsync("Battery Report", "/batteryreport", "pph_battery_report.html");
+
+    private async void SleepStudy_Click(object sender, RoutedEventArgs e)
+        => await _vm.RunHtmlReportAsync("Sleep Study", "/sleepstudy", "pph_sleep_study.html");
+
+    private async void RepairPow_Click(object sender, RoutedEventArgs e)
+    {
+        var open = new OpenFileDialog
+        {
+            Title = "Select a .pow file to repair",
+            Filter = "Power plan (*.pow)|*.pow|All files (*.*)|*.*",
+            CheckFileExists = true,
+        };
+        if (open.ShowDialog(this) != true) return;
+
+        var save = new SaveFileDialog
+        {
+            Title = "Save repaired .pow file",
+            Filter = "Power plan (*.pow)|*.pow",
+            DefaultExt = ".pow",
+            FileName = Path.GetFileNameWithoutExtension(open.FileName) + "_repaired.pow",
+            InitialDirectory = Path.GetDirectoryName(open.FileName) ?? ""
+        };
+        if (save.ShowDialog(this) != true) return;
+
+        await _vm.RepairPowFileAsync(open.FileName, save.FileName);
+    }
+
+    private async void BackupAll_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Choose a folder to back up all power plans (.pow)"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await _vm.ExportAllAsync(dialog.FolderName);
+    }
+
+    private async void RestoreDefaults_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(this,
+            "Restore Windows default power schemes?\r\n\r\n" +
+            "WARNING: Windows 'powercfg /restoredefaultschemes' DELETES ALL CUSTOM POWER PLANS and resets built-in schemes to factory defaults.\r\n\r\n" +
+            "Back up your plans first if you want to keep them. Continue?",
+            "Power Plan Hub", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+
+        if (answer != MessageBoxResult.Yes) return;
+        await _vm.RestoreDefaultSchemesAsync();
+    }
+
+    private void CopyDiagnosticOutput_Click(object sender, RoutedEventArgs e)
+        => TryCopy(_vm.DiagnosticOutput, "Diagnostic output copied to clipboard.");
+
+    #endregion
+
+    private void TryCopy(string text, string successMessage)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            _vm.Status = successMessage;
+        }
+        catch (Exception ex)
+        {
+            _vm.Status = "Could not copy: " + ex.Message;
+        }
     }
 
     private static string SafeFileName(string name)

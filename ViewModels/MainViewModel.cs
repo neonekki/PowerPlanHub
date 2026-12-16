@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using PowerPlanHub.Models;
@@ -7,14 +9,23 @@ using PowerPlanHub.Services;
 
 namespace PowerPlanHub.ViewModels;
 
+public enum AppSection
+{
+    Plans,
+    Compare,
+    Diagnostics
+}
+
 public sealed class MainViewModel : Observable
 {
     private readonly DispatcherTimer _applyTimer;
     private readonly DispatcherTimer _searchTimer;
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly HashSet<PlanSetting> _dirty = new();
     private readonly List<PowerSubgroup> _groups = new();
     private readonly HashSet<string> _collapsedGroups = new(StringComparer.OrdinalIgnoreCase);
 
+    private AppSection _activeSection = AppSection.Plans;
     private PowerPlan? _selectedPlan;
     private string _planName = "";
     private string _planDescription = "";
@@ -34,13 +45,32 @@ public sealed class MainViewModel : Observable
     private int _modifiedSettings;
     private string _powerSourceLabel = "AC Power";
     private bool _isOnBattery;
+    private bool _hasBattery;
+
+    // Compare view state
+    private readonly List<SettingDiffRow> _allDiffRows = new();
+    private PowerPlan? _comparePlanA;
+    private PowerPlan? _comparePlanB;
+    private bool _compareDiffOnly = true;
+    private bool _compareIncludeHidden;
+    private string _compareSearch = "";
+    private string _compareSummary = "Select two plans to compare.";
+    private bool _compareSyncing;
+
+    // Diagnostics view state
+    private string _diagnosticOutput = "Select a diagnostic tool above to run powercfg and view the output here.";
+    private bool _isDiagnosticBusy;
 
     public MainViewModel()
     {
-        _applyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        _applyTimer.Tick += ApplyTick;
+        _applyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        _applyTimer.Tick += async (_, _) =>
+        {
+            _applyTimer.Stop();
+            await FlushPendingWritesAsync();
+        };
 
-        _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+        _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _searchTimer.Tick += (_, _) =>
         {
             _searchTimer.Stop();
@@ -53,10 +83,57 @@ public sealed class MainViewModel : Observable
     public ObservableCollection<PowerPlan> Plans { get; } = new();
     public ObservableCollection<object> Rows { get; } = new();
     public ObservableCollection<string> SubgroupFilters { get; } = new() { "All Subgroups" };
+    public ObservableCollection<SettingDiffRow> CompareRows { get; } = new();
 
-    public string VersionLabel => "v" + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.0.0");
+    public string VersionLabel => "v" + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "2.0.0");
     public string MachineLabel => Environment.MachineName + " · Admin";
     public string AppVersion => "Power Plan Hub " + VersionLabel + " · x64";
+
+    #region Navigation
+
+    public AppSection ActiveSection
+    {
+        get => _activeSection;
+        set
+        {
+            if (!Set(ref _activeSection, value)) return;
+            Raise(nameof(IsPlansTab));
+            Raise(nameof(IsCompareTab));
+            Raise(nameof(IsDiagnosticsTab));
+            Raise(nameof(PlansVisibility));
+            Raise(nameof(CompareVisibility));
+            Raise(nameof(DiagnosticsVisibility));
+
+            if (value == AppSection.Compare)
+                EnsureCompareSelection();
+        }
+    }
+
+    public bool IsPlansTab
+    {
+        get => _activeSection == AppSection.Plans;
+        set { if (value) ActiveSection = AppSection.Plans; }
+    }
+
+    public bool IsCompareTab
+    {
+        get => _activeSection == AppSection.Compare;
+        set { if (value) ActiveSection = AppSection.Compare; }
+    }
+
+    public bool IsDiagnosticsTab
+    {
+        get => _activeSection == AppSection.Diagnostics;
+        set { if (value) ActiveSection = AppSection.Diagnostics; }
+    }
+
+    public Visibility PlansVisibility => _activeSection == AppSection.Plans ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CompareVisibility => _activeSection == AppSection.Compare ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DiagnosticsVisibility => _activeSection == AppSection.Diagnostics ? Visibility.Visible : Visibility.Collapsed;
+
+    #endregion
+
+    #region Power Status & Plan Selection
 
     public string PowerSourceLabel
     {
@@ -70,11 +147,18 @@ public sealed class MainViewModel : Observable
         private set => Set(ref _isOnBattery, value);
     }
 
+    public bool HasBattery
+    {
+        get => _hasBattery;
+        private set => Set(ref _hasBattery, value);
+    }
+
     public PowerPlan? SelectedPlan
     {
         get => _selectedPlan;
         set
         {
+            var previous = _selectedPlan;
             if (!Set(ref _selectedPlan, value)) return;
             IsEditingIdentity = false;
             Raise(nameof(CanActivate));
@@ -83,14 +167,23 @@ public sealed class MainViewModel : Observable
             Raise(nameof(NoPlanVisibility));
             if (_loading) return;
 
-            if (value == null)
-            {
-                ClearPlan();
-                return;
-            }
-
-            _ = LoadPlanAsync(value);
+            _ = SwitchPlanAsync(previous, value);
         }
+    }
+
+    private async Task SwitchPlanAsync(PowerPlan? previous, PowerPlan? next)
+    {
+        // Never lose edits made right before switching plans.
+        if (previous != null && _dirty.Count > 0)
+            await FlushPendingWritesAsync(previous);
+
+        if (next == null)
+        {
+            ClearPlan();
+            return;
+        }
+
+        await LoadPlanAsync(next);
     }
 
     public bool HasSelectedPlan => SelectedPlan != null;
@@ -129,6 +222,10 @@ public sealed class MainViewModel : Observable
 
     public Visibility IdentityEditVisibility => _isEditingIdentity ? Visibility.Visible : Visibility.Collapsed;
     public Visibility IdentityViewVisibility => _isEditingIdentity ? Visibility.Collapsed : Visibility.Visible;
+
+    #endregion
+
+    #region Search, Filters, and Inspector
 
     public string Search
     {
@@ -202,12 +299,16 @@ public sealed class MainViewModel : Observable
         {
             if (!Set(ref _selectedRow, value)) return;
             Raise(nameof(InspectedSetting));
-            Raise(nameof(InspectorVisibility));
+            Raise(nameof(HasInspectedSetting));
+            Raise(nameof(InspectorPlaceholderVisibility));
+            Raise(nameof(InspectorContentVisibility));
         }
     }
 
     public PlanSetting? InspectedSetting => _selectedRow as PlanSetting;
-    public Visibility InspectorVisibility => InspectedSetting != null ? Visibility.Visible : Visibility.Collapsed;
+    public bool HasInspectedSetting => InspectedSetting != null;
+    public Visibility InspectorContentVisibility => HasInspectedSetting ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility InspectorPlaceholderVisibility => HasInspectedSetting ? Visibility.Collapsed : Visibility.Visible;
 
     public bool IsBusy
     {
@@ -222,10 +323,13 @@ public sealed class MainViewModel : Observable
     public Visibility BusyVisibility => _isBusy ? Visibility.Visible : Visibility.Collapsed;
 
     public string SettingsCountLabel =>
-        _totalSettings == 0 ? "No settings" : $"{_shownSettings} of {_totalSettings} settings";
+        _totalSettings == 0 ? "No settings" : $"{_shownSettings} of {_totalSettings}";
 
     public string ModifiedBadgeLabel =>
         _modifiedSettings > 0 ? $"{_modifiedSettings} modified" : "All default";
+
+    public string CollapseToggleLabel => AreAllGroupsCollapsed ? "Expand all" : "Collapse all";
+    public bool AreAllGroupsCollapsed => _groups.Count > 0 && _groups.All(g => _collapsedGroups.Contains(g.Id));
 
     public string Status
     {
@@ -245,35 +349,35 @@ public sealed class MainViewModel : Observable
         private set => Set(ref _reportVisibility, value);
     }
 
+    #endregion
+
+    #region Initialization & Plan Loading
+
     public void RefreshPowerStatus()
     {
         if (!Native.GetSystemPowerStatus(out var status))
         {
             PowerSourceLabel = "AC Power";
             IsOnBattery = false;
+            HasBattery = false;
             return;
         }
 
         bool hasBattery = (status.BatteryFlag & 128) == 0 && status.BatteryFlag != 255;
         bool onAc = status.ACLineStatus == 1;
+        HasBattery = hasBattery;
         IsOnBattery = !onAc && hasBattery;
 
         if (!hasBattery)
-        {
-            PowerSourceLabel = "Plugged In (Desktop AC)";
-        }
+            PowerSourceLabel = "Desktop AC";
         else if (onAc)
-        {
             PowerSourceLabel = status.BatteryLifePercent <= 100
                 ? $"Plugged In · {status.BatteryLifePercent}%"
-                : "Plugged In (AC)";
-        }
+                : "Plugged In";
         else
-        {
             PowerSourceLabel = status.BatteryLifePercent <= 100
                 ? $"On Battery · {status.BatteryLifePercent}%"
-                : "On Battery (DC)";
-        }
+                : "On Battery";
     }
 
     public async Task InitializeAsync(string? selectGuid = null)
@@ -285,12 +389,12 @@ public sealed class MainViewModel : Observable
 
     public async Task RefreshPlansAsync(string? selectGuid)
     {
-        PowerCfg.InvalidateHarvest();
+        await FlushPendingWritesAsync();
 
         var target = selectGuid ?? SelectedPlan?.Guid;
-        var plans = await Task.Run(PowerRegistry.ReadPlans);
+        var plans = await Task.Run(PowerApi.ReadPlans);
 
-        var previous = _loading;
+        var prevLoading = _loading;
         _loading = true;
         try
         {
@@ -303,7 +407,7 @@ public sealed class MainViewModel : Observable
         }
         finally
         {
-            _loading = previous;
+            _loading = prevLoading;
         }
 
         Raise(nameof(CanActivate));
@@ -314,19 +418,20 @@ public sealed class MainViewModel : Observable
             await LoadPlanAsync(SelectedPlan);
         else
             ClearPlan();
+
+        if (ActiveSection == AppSection.Compare)
+            EnsureCompareSelection();
     }
 
     private void ClearPlan()
     {
+        DetachSettings();
         _groups.Clear();
         _dirty.Clear();
         _applyTimer.Stop();
         _searchTimer.Stop();
         Rows.Clear();
-        SubgroupFilters.Clear();
-        SubgroupFilters.Add("All Subgroups");
-        _selectedSubgroup = "All Subgroups";
-        Raise(nameof(SelectedSubgroup));
+        UpdateSubgroupFilters();
         SelectedRow = null;
         PlanName = "";
         PlanDescription = "";
@@ -336,6 +441,14 @@ public sealed class MainViewModel : Observable
         _modifiedSettings = 0;
         Raise(nameof(SettingsCountLabel));
         Raise(nameof(ModifiedBadgeLabel));
+        Raise(nameof(CollapseToggleLabel));
+    }
+
+    private void DetachSettings()
+    {
+        foreach (var group in _groups)
+            foreach (var setting in group.Settings)
+                setting.Changed -= OnSettingChanged;
     }
 
     private async Task LoadPlanAsync(PowerPlan plan)
@@ -345,22 +458,13 @@ public sealed class MainViewModel : Observable
         PlanGuidLabel = plan.Guid.ToUpperInvariant();
 
         var guid = plan.Guid;
-        _dirty.Clear();
-        _applyTimer.Stop();
         IsBusy = true;
-        Status = $"Reading settings for {plan.Name}…";
-        Rows.Clear();
-        SelectedRow = null;
-        _shownSettings = 0;
-        _totalSettings = 0;
-        _modifiedSettings = 0;
-        Raise(nameof(SettingsCountLabel));
-        Raise(nameof(ModifiedBadgeLabel));
+        Status = $"Loading {plan.Name}…";
 
         List<PowerSubgroup> groups;
         try
         {
-            groups = await Task.Run(() => PlanLoader.Load(guid));
+            groups = await Task.Run(() => PowerApi.LoadSubgroups(guid));
         }
         catch (Exception ex)
         {
@@ -369,47 +473,21 @@ public sealed class MainViewModel : Observable
             return;
         }
 
-        if (SelectedPlan == null || SelectedPlan.Guid != guid)
+        if (SelectedPlan == null || !SelectedPlan.Guid.Equals(guid, StringComparison.OrdinalIgnoreCase))
         {
             IsBusy = false;
             return;
         }
 
-        foreach (var group in _groups)
-            foreach (var setting in group.Settings)
-                setting.Changed -= OnSettingChanged;
-
+        DetachSettings();
         _groups.Clear();
         _groups.AddRange(groups);
         foreach (var group in _groups)
             foreach (var setting in group.Settings)
-            {
                 setting.Changed += OnSettingChanged;
-                setting.ClearDirty();
-            }
 
-        var prevSubgroup = _selectedSubgroup;
-        SubgroupFilters.Clear();
-        SubgroupFilters.Add("All Subgroups");
-        foreach (var group in _groups)
-            SubgroupFilters.Add(group.Name);
-
-        _selectedSubgroup = SubgroupFilters.Contains(prevSubgroup) ? prevSubgroup : "All Subgroups";
-        Raise(nameof(SelectedSubgroup));
-
+        UpdateSubgroupFilters();
         RebuildRows();
-
-        // Rebuilding SubgroupFilters makes the ComboBox drop its selection; re-apply it
-        // after the dispatcher has processed the collection changes.
-        var selectedSubgroup = _selectedSubgroup;
-        _ = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-        {
-            if (!SubgroupFilters.Contains(selectedSubgroup)) return;
-            _selectedSubgroup = "";
-            Raise(nameof(SelectedSubgroup));
-            _selectedSubgroup = selectedSubgroup;
-            Raise(nameof(SelectedSubgroup));
-        }));
 
         IsBusy = false;
         Status = groups.Count == 0
@@ -417,24 +495,41 @@ public sealed class MainViewModel : Observable
             : $"Loaded {_totalSettings} settings across {groups.Count} subgroups.";
     }
 
+    private void UpdateSubgroupFilters()
+    {
+        var desired = _selectedSubgroup;
+        var nextNames = new List<string>(_groups.Count + 1) { "All Subgroups" };
+        foreach (var g in _groups) nextNames.Add(g.Name);
+
+        // Only mutate when the list actually changed, so the ComboBox keeps its selection cleanly.
+        if (!SubgroupFilters.SequenceEqual(nextNames))
+        {
+            SubgroupFilters.Clear();
+            foreach (var name in nextNames) SubgroupFilters.Add(name);
+        }
+
+        var pick = nextNames.Contains(desired) ? desired : "All Subgroups";
+        if (_selectedSubgroup != pick) _selectedSubgroup = pick;
+        Raise(nameof(SelectedSubgroup));
+    }
+
+    #endregion
+
+    #region Rows & Grouping
+
     public void ToggleGroup(GroupHeader header)
     {
-        if (_collapsedGroups.Contains(header.Id))
+        if (!_collapsedGroups.Add(header.Id))
             _collapsedGroups.Remove(header.Id);
+        RebuildRows();
+    }
+
+    public void ToggleAllGroups()
+    {
+        if (AreAllGroupsCollapsed)
+            _collapsedGroups.Clear();
         else
-            _collapsedGroups.Add(header.Id);
-        RebuildRows();
-    }
-
-    public void ExpandAllGroups()
-    {
-        _collapsedGroups.Clear();
-        RebuildRows();
-    }
-
-    public void CollapseAllGroups()
-    {
-        foreach (var g in _groups) _collapsedGroups.Add(g.Id);
+            foreach (var g in _groups) _collapsedGroups.Add(g.Id);
         RebuildRows();
     }
 
@@ -455,17 +550,14 @@ public sealed class MainViewModel : Observable
         {
             var matchesSubgroup = !filterBySubgroup ||
                                   group.Name.Equals(subgroupFilter, StringComparison.OrdinalIgnoreCase);
-
             var groupMatchesSearch = search.Length == 0 ||
                                      group.Name.Contains(search, StringComparison.OrdinalIgnoreCase);
 
             var matches = new List<PlanSetting>();
-
             foreach (var setting in group.Settings)
             {
                 total++;
                 if (setting.IsModified) modified++;
-
                 if (!matchesSubgroup) continue;
 
                 switch (_filterMode)
@@ -486,14 +578,13 @@ public sealed class MainViewModel : Observable
 
             if (matches.Count == 0) continue;
 
-            // Auto-expand when user is actively searching.
             bool collapsed = search.Length == 0 && !filterBySubgroup && _collapsedGroups.Contains(group.Id);
 
             Rows.Add(new GroupHeader
             {
                 Id = group.Id,
                 Name = group.Name.ToUpperInvariant(),
-                Summary = matches.Count + (matches.Count == 1 ? " setting" : " settings"),
+                Summary = matches.Count == 1 ? "1 setting" : $"{matches.Count} settings",
                 Description = group.Description,
                 IsCollapsed = collapsed,
             });
@@ -510,87 +601,123 @@ public sealed class MainViewModel : Observable
         _modifiedSettings = modified;
         Raise(nameof(SettingsCountLabel));
         Raise(nameof(ModifiedBadgeLabel));
+        Raise(nameof(CollapseToggleLabel));
     }
+
+    #endregion
+
+    #region Serialized Setting Writes
 
     private void OnSettingChanged(PlanSetting setting)
     {
         _dirty.Add(setting);
-        var modified = 0;
-        foreach (var group in _groups)
-            foreach (var candidate in group.Settings)
-                if (candidate.IsModified) modified++;
-        _modifiedSettings = modified;
-        Raise(nameof(ModifiedBadgeLabel));
+        RecountModified();
         if (InspectedSetting == setting) Raise(nameof(InspectedSetting));
         _applyTimer.Stop();
         _applyTimer.Start();
     }
 
-    private async void ApplyTick(object? sender, EventArgs e)
+    private void RecountModified()
     {
-        _applyTimer.Stop();
+        var modified = 0;
+        foreach (var group in _groups)
+            foreach (var candidate in group.Settings)
+                if (candidate.IsModified) modified++;
 
-        var plan = SelectedPlan;
-        if (plan == null || _dirty.Count == 0) return;
-
-        var batch = _dirty.ToList();
-        _dirty.Clear();
-
-        var guid = plan.Guid;
-        var isActive = plan.IsActive;
-
-        // Only write the side(s) the user actually changed.
-        var writes = batch
-            .Select(s => (Setting: s, Ac: s.AcDirty, Dc: s.DcDirty))
-            .Where(w => w.Ac || w.Dc)
-            .ToList();
-
-        if (writes.Count == 0)
+        if (_modifiedSettings != modified)
         {
-            Status = "Nothing to apply.";
-            return;
-        }
-
-        Status = $"Applying {writes.Count} {(writes.Count == 1 ? "change" : "changes")}…";
-
-        string? failure;
-        try
-        {
-            failure = await Task.Run(() =>
-            {
-                string? error = null;
-                foreach (var write in writes)
-                {
-                    if (write.Ac)
-                        error ??= PowerCfg.SetValue(guid, write.Setting.SubgroupId, write.Setting.SettingId,
-                            true, write.Setting.Ac);
-                    if (write.Dc)
-                        error ??= PowerCfg.SetValue(guid, write.Setting.SubgroupId, write.Setting.SettingId,
-                            false, write.Setting.Dc);
-                    if (error != null) break;
-                }
-                if (error == null && isActive) error = PowerCfg.SetActive(guid);
-                return error;
-            });
-        }
-        catch (Exception ex)
-        {
-            failure = ex.Message;
-        }
-
-        if (failure == null)
-        {
-            foreach (var write in writes) write.Setting.ClearDirty();
-            PowerCfg.InvalidateHarvest(guid);
-            Status = $"Applied {writes.Count} {(writes.Count == 1 ? "change" : "changes")}.";
-        }
-        else
-        {
-            // Keep the edits pending so the next change retries them.
-            foreach (var write in writes) _dirty.Add(write.Setting);
-            Status = "Could not apply: " + failure;
+            _modifiedSettings = modified;
+            Raise(nameof(ModifiedBadgeLabel));
         }
     }
+
+    public async Task FlushPendingWritesAsync(PowerPlan? targetPlan = null)
+    {
+        _applyTimer.Stop();
+        var plan = targetPlan ?? SelectedPlan;
+        if (plan == null || _dirty.Count == 0) return;
+
+        await _writeGate.WaitAsync();
+        try
+        {
+            if (_dirty.Count == 0) return;
+
+            // Snapshot exact values & revisions so edits made during the async write are never lost.
+            var writes = _dirty
+                .Where(s => s.AcDirty || s.DcDirty)
+                .Select(s => (
+                    Setting: s,
+                    WriteAc: s.AcDirty,
+                    AcVal: s.Ac,
+                    AcRev: s.AcRevision,
+                    WriteDc: s.DcDirty,
+                    DcVal: s.Dc,
+                    DcRev: s.DcRevision))
+                .ToList();
+
+            _dirty.Clear();
+            if (writes.Count == 0) return;
+
+            var guid = plan.Guid;
+            var isActive = plan.IsActive;
+            Status = $"Applying {writes.Count} {(writes.Count == 1 ? "change" : "changes")}…";
+
+            string? failure;
+            try
+            {
+                failure = await Task.Run(() =>
+                {
+                    string? error = null;
+                    foreach (var w in writes)
+                    {
+                        if (w.WriteAc)
+                            error ??= PowerApi.SetValue(guid, w.Setting.SubgroupId, w.Setting.SettingId, true, w.AcVal);
+                        if (w.WriteDc)
+                            error ??= PowerApi.SetValue(guid, w.Setting.SubgroupId, w.Setting.SettingId, false, w.DcVal);
+                        if (error != null) break;
+                    }
+                    if (error == null && isActive)
+                        error = PowerApi.SetActive(guid);
+                    return error;
+                });
+            }
+            catch (Exception ex)
+            {
+                failure = ex.Message;
+            }
+
+            if (failure == null)
+            {
+                foreach (var w in writes)
+                {
+                    w.Setting.MarkApplied(w.WriteAc ? w.AcRev : w.Setting.AcAppliedRevision,
+                                          w.WriteDc ? w.DcRev : w.Setting.DcAppliedRevision);
+                    if (w.Setting.AcDirty || w.Setting.DcDirty) _dirty.Add(w.Setting);
+                }
+
+                Status = $"Applied {writes.Count} {(writes.Count == 1 ? "change" : "changes")}.";
+
+                if (_dirty.Count > 0)
+                {
+                    _applyTimer.Stop();
+                    _applyTimer.Start();
+                }
+            }
+            else
+            {
+                foreach (var w in writes) _dirty.Add(w.Setting);
+                Status = "Could not apply: " + failure;
+            }
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    #endregion
+
+    #region Plan CRUD & Bulk Actions
 
     public void BeginEditIdentity()
     {
@@ -624,16 +751,7 @@ public sealed class MainViewModel : Observable
         }
 
         Status = "Saving plan info…";
-        string? failure;
-        try
-        {
-            failure = await Task.Run(() => PowerCfg.Rename(plan.Guid, name, description));
-        }
-        catch (Exception ex)
-        {
-            failure = ex.Message;
-        }
-
+        var failure = await Task.Run(() => PowerApi.Rename(plan.Guid, name, description));
         if (failure != null)
         {
             Status = "Could not rename: " + failure;
@@ -651,17 +769,9 @@ public sealed class MainViewModel : Observable
         var plan = SelectedPlan;
         if (plan == null || plan.IsActive) return;
 
+        await FlushPendingWritesAsync();
         Status = $"Activating {plan.Name}…";
-        string? failure;
-        try
-        {
-            failure = await Task.Run(() => PowerCfg.SetActive(plan.Guid));
-        }
-        catch (Exception ex)
-        {
-            failure = ex.Message;
-        }
-
+        var failure = await Task.Run(() => PowerApi.SetActive(plan.Guid));
         if (failure != null)
         {
             Status = "Could not activate: " + failure;
@@ -695,19 +805,9 @@ public sealed class MainViewModel : Observable
         var plan = SelectedPlan;
         if (plan == null) return;
 
+        await FlushPendingWritesAsync();
         Status = $"Duplicating {plan.Name}…";
-        string? guid;
-        string? error;
-        try
-        {
-            (guid, error) = await Task.Run(() => PowerCfg.Duplicate(plan.Guid));
-        }
-        catch (Exception ex)
-        {
-            guid = null;
-            error = ex.Message;
-        }
-
+        var (guid, error) = await Task.Run(() => PowerApi.Duplicate(plan.Guid));
         if (guid == null)
         {
             Status = "Could not duplicate: " + (error ?? "unknown error");
@@ -723,38 +823,27 @@ public sealed class MainViewModel : Observable
         IsBusy = true;
         Status = $"Creating plan \"{name}\"…";
 
-        string? guid;
-        string? error;
-        try
+        var (guid, error) = await Task.Run<(string?, string?)>(() =>
         {
-            (guid, error) = await Task.Run<(string?, string?)>(() =>
+            var (newGuid, dupErr) = PowerApi.Duplicate(templateGuid);
+            if (newGuid == null) return (null, dupErr);
+
+            if (!string.IsNullOrWhiteSpace(name))
             {
-                var (newGuid, dupErr) = PowerCfg.Duplicate(templateGuid);
-                if (newGuid == null) return (null, dupErr);
+                var renameErr = PowerApi.Rename(newGuid, name.Trim(), description.Trim());
+                if (renameErr != null) return (newGuid, renameErr);
+            }
 
-                if (!string.IsNullOrWhiteSpace(name))
-                {
-                    var renameErr = PowerCfg.Rename(newGuid, name.Trim(), description.Trim());
-                    if (renameErr != null) return (newGuid, renameErr);
-                }
+            if (activate)
+            {
+                var actErr = PowerApi.SetActive(newGuid);
+                if (actErr != null) return (newGuid, actErr);
+            }
 
-                if (activate)
-                {
-                    var actErr = PowerCfg.SetActive(newGuid);
-                    if (actErr != null) return (newGuid, actErr);
-                }
-
-                return (newGuid, null);
-            });
-        }
-        catch (Exception ex)
-        {
-            guid = null;
-            error = ex.Message;
-        }
+            return (newGuid, null);
+        });
 
         IsBusy = false;
-
         if (guid == null)
         {
             Status = "Could not create plan: " + (error ?? "unknown error");
@@ -762,9 +851,7 @@ public sealed class MainViewModel : Observable
         }
 
         await RefreshPlansAsync(guid);
-        Status = error == null
-            ? $"Created plan: {name}"
-            : $"Created plan, with warning: {error}";
+        Status = error == null ? $"Created plan: {name}" : $"Created plan, with warning: {error}";
     }
 
     public async Task DeleteAsync()
@@ -774,21 +861,12 @@ public sealed class MainViewModel : Observable
 
         if (plan.IsActive)
         {
-            Status = "That plan is active — activate another plan before deleting it.";
+            Status = "Activate another plan before deleting this one.";
             return;
         }
 
         Status = $"Deleting {plan.Name}…";
-        string? error;
-        try
-        {
-            error = await Task.Run(() => PowerCfg.Delete(plan.Guid));
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-        }
-
+        var error = await Task.Run(() => PowerApi.Delete(plan.Guid));
         if (error != null)
         {
             Status = "Could not delete: " + error;
@@ -804,17 +882,9 @@ public sealed class MainViewModel : Observable
         var plan = SelectedPlan;
         if (plan == null) return;
 
+        await FlushPendingWritesAsync();
         Status = $"Exporting {plan.Name}…";
-        string? error;
-        try
-        {
-            error = await Task.Run(() => PowerCfg.Export(plan.Guid, path));
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-        }
-
+        var error = await Task.Run(() => PowerCfg.Export(plan.Guid, path));
         Status = error == null ? "Exported to " + path : "Export failed: " + error;
     }
 
@@ -822,6 +892,7 @@ public sealed class MainViewModel : Observable
     {
         if (Plans.Count == 0) return;
 
+        await FlushPendingWritesAsync();
         IsBusy = true;
         Status = $"Backing up {Plans.Count} plans…";
 
@@ -832,11 +903,17 @@ public sealed class MainViewModel : Observable
         await Task.Run(() =>
         {
             var invalid = Path.GetInvalidFileNameChars();
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var p in snapshot)
             {
                 var clean = new string(p.Name.Where(c => !invalid.Contains(c)).ToArray()).Trim();
-                if (clean.Length == 0) clean = p.Guid;
-                var file = Path.Combine(folderPath, clean + ".pow");
+                if (clean.Length == 0) clean = p.ShortGuid;
+                var fileName = clean;
+                if (!usedNames.Add(fileName))
+                    fileName = $"{clean} ({p.ShortGuid})";
+
+                var file = Path.Combine(folderPath, fileName + ".pow");
                 var err = PowerCfg.Export(p.Guid, file);
                 if (err == null) ok++;
                 else errors.Add($"{p.Name}: {err}");
@@ -847,39 +924,57 @@ public sealed class MainViewModel : Observable
         Status = errors.Count == 0
             ? $"Backed up {ok} plans to {folderPath}"
             : $"Backed up {ok}/{snapshot.Count} plans ({errors.Count} failed).";
+        DiagnosticOutput = errors.Count == 0
+            ? $"Backed up {ok} power plans to:\r\n{folderPath}"
+            : $"Backed up {ok}/{snapshot.Count} plans to {folderPath}\r\n\r\nErrors:\r\n" + string.Join("\r\n", errors);
     }
 
-    public async Task ImportAsync(string path)
+    public async Task ImportManyAsync(IEnumerable<string> paths)
     {
+        var files = paths.Where(File.Exists).ToList();
+        if (files.Count == 0) return;
+
         Report = "";
         ReportVisibility = Visibility.Collapsed;
         IsBusy = true;
-        Status = "Importing " + Path.GetFileName(path) + "…";
 
-        ImportService.Outcome outcome;
-        try
+        var reports = new List<string>(files.Count);
+        string? lastOkGuid = null;
+        int okCount = 0;
+
+        for (int i = 0; i < files.Count; i++)
         {
-            outcome = await Task.Run(() => ImportService.Import(path, true));
-        }
-        catch (Exception ex)
-        {
-            IsBusy = false;
-            Status = "Import failed: " + ex.Message;
-            return;
+            var file = files[i];
+            // Activate only the last plan in a batch (or the single plan).
+            bool activate = i == files.Count - 1;
+            Status = $"Importing {Path.GetFileName(file)} ({i + 1}/{files.Count})…";
+
+            var outcome = await Task.Run(() => ImportService.Import(file, activate));
+            reports.Add(files.Count > 1
+                ? $"[{Path.GetFileName(file)}]\r\n{outcome.Report}"
+                : outcome.Report);
+
+            if (outcome.Ok)
+            {
+                okCount++;
+                lastOkGuid = outcome.PlanGuid;
+            }
         }
 
         IsBusy = false;
-        Report = outcome.Report;
+        Report = string.Join("\r\n\r\n────────────────────\r\n\r\n", reports);
         ReportVisibility = Visibility.Visible;
-        Status = outcome.Ok ? "Imported: " + outcome.PlanName : "Import failed.";
+        ActiveSection = AppSection.Plans;
 
-        if (outcome.Ok) await RefreshPlansAsync(outcome.PlanGuid);
+        if (lastOkGuid != null)
+            await RefreshPlansAsync(lastOkGuid);
+
+        Status = files.Count == 1
+            ? (okCount == 1 ? "Imported: " + PlanName : "Import failed.")
+            : $"Imported {okCount}/{files.Count} power plans.";
     }
 
-    public void DismissReport()
-    {
-        ReportVisibility = Visibility.Collapsed;
-    }
+    public void DismissReport() => ReportVisibility = Visibility.Collapsed;
 
     public void CopyAllAcToDc()
     {
@@ -894,39 +989,20 @@ public sealed class MainViewModel : Observable
         }
         Status = count > 0
             ? $"Synced AC → DC for {count} {(count == 1 ? "setting" : "settings")}."
-            : "All visible settings already have matching AC and DC values.";
-    }
-
-    public void CopyAllDcToAc()
-    {
-        int count = 0;
-        foreach (var row in Rows)
-        {
-            if (row is PlanSetting s && s.Dc != s.Ac)
-            {
-                s.SyncDcToAc();
-                count++;
-            }
-        }
-        Status = count > 0
-            ? $"Synced DC → AC for {count} {(count == 1 ? "setting" : "settings")}."
-            : "All visible settings already have matching AC and DC values.";
+            : "All shown settings already match between AC and DC.";
     }
 
     public void ResetAllToDefault()
     {
         int count = 0;
         foreach (var g in _groups)
-        {
             foreach (var s in g.Settings)
-            {
                 if (s.IsModified)
                 {
                     s.ResetToDefault();
                     count++;
                 }
-            }
-        }
+
         Status = count > 0
             ? $"Reset {count} modified {(count == 1 ? "setting" : "settings")} to Windows defaults."
             : "All settings are already at their Windows defaults.";
@@ -935,25 +1011,304 @@ public sealed class MainViewModel : Observable
     public async Task RestoreDefaultSchemesAsync()
     {
         IsBusy = true;
+        IsDiagnosticBusy = true;
         Status = "Restoring Windows default power schemes…";
-        string? err;
-        try
-        {
-            err = await Task.Run(PowerCfg.RestoreDefaultSchemes);
-        }
-        catch (Exception ex)
-        {
-            err = ex.Message;
-        }
+        DiagnosticOutput = "Restoring Windows default power schemes…";
+
+        var err = await Task.Run(PowerCfg.RestoreDefaultSchemes);
         IsBusy = false;
+        IsDiagnosticBusy = false;
 
         if (err != null)
         {
             Status = "Restore failed: " + err;
+            DiagnosticOutput = "Restore failed:\r\n" + err;
             return;
         }
 
         await RefreshPlansAsync(null);
         Status = "Windows default power schemes restored.";
+        DiagnosticOutput = "Windows default power schemes restored successfully.";
     }
+
+    #endregion
+
+    #region Compare View
+
+    public PowerPlan? ComparePlanA
+    {
+        get => _comparePlanA;
+        set
+        {
+            if (!Set(ref _comparePlanA, value) || _compareSyncing) return;
+            _ = LoadComparisonAsync();
+        }
+    }
+
+    public PowerPlan? ComparePlanB
+    {
+        get => _comparePlanB;
+        set
+        {
+            if (!Set(ref _comparePlanB, value) || _compareSyncing) return;
+            _ = LoadComparisonAsync();
+        }
+    }
+
+    public bool CompareDiffOnly
+    {
+        get => _compareDiffOnly;
+        set { if (Set(ref _compareDiffOnly, value)) ApplyCompareFilter(); }
+    }
+
+    public bool CompareIncludeHidden
+    {
+        get => _compareIncludeHidden;
+        set { if (Set(ref _compareIncludeHidden, value)) ApplyCompareFilter(); }
+    }
+
+    public string CompareSearch
+    {
+        get => _compareSearch;
+        set { if (Set(ref _compareSearch, value)) ApplyCompareFilter(); }
+    }
+
+    public string CompareSummary
+    {
+        get => _compareSummary;
+        private set => Set(ref _compareSummary, value);
+    }
+
+    private void EnsureCompareSelection()
+    {
+        if (Plans.Count < 2)
+        {
+            CompareRows.Clear();
+            CompareSummary = "At least two power plans are needed to compare.";
+            return;
+        }
+
+        _compareSyncing = true;
+        try
+        {
+            if (_comparePlanA == null || !Plans.Contains(_comparePlanA))
+                ComparePlanA = SelectedPlan ?? Plans[0];
+
+            if (_comparePlanB == null || !Plans.Contains(_comparePlanB) || _comparePlanB == _comparePlanA)
+                ComparePlanB = Plans.FirstOrDefault(p => p != _comparePlanA) ?? Plans[0];
+        }
+        finally
+        {
+            _compareSyncing = false;
+        }
+
+        _ = LoadComparisonAsync();
+    }
+
+    public async Task LoadComparisonAsync()
+    {
+        if (ComparePlanA == null || ComparePlanB == null) return;
+
+        var planA = ComparePlanA;
+        var planB = ComparePlanB;
+        CompareSummary = "Comparing…";
+        CompareRows.Clear();
+
+        var (groupsA, groupsB) = await Task.Run(() =>
+            (PowerApi.LoadSubgroups(planA.Guid), PowerApi.LoadSubgroups(planB.Guid)));
+
+        if (ComparePlanA != planA || ComparePlanB != planB) return;
+
+        var mapB = new Dictionary<string, PlanSetting>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in groupsB)
+            foreach (var s in g.Settings)
+                mapB[s.SubgroupId + "|" + s.SettingId] = s;
+
+        _allDiffRows.Clear();
+        foreach (var g in groupsA)
+        {
+            foreach (var sA in g.Settings)
+            {
+                if (!mapB.TryGetValue(sA.SubgroupId + "|" + sA.SettingId, out var sB)) continue;
+
+                _allDiffRows.Add(new SettingDiffRow
+                {
+                    SubgroupName = g.Name,
+                    SubgroupId = g.Id,
+                    SettingName = sA.Name,
+                    SettingId = sA.SettingId,
+                    PlanAAc = sA.FormatValue(sA.Ac),
+                    PlanADc = sA.FormatValue(sA.Dc),
+                    PlanBAc = sB.FormatValue(sB.Ac),
+                    PlanBDc = sB.FormatValue(sB.Dc),
+                    AcDiffers = sA.Ac != sB.Ac,
+                    DcDiffers = sA.Dc != sB.Dc,
+                    IsHidden = sA.IsHidden,
+                    RawBAc = sB.Ac,
+                    RawBDc = sB.Dc,
+                });
+            }
+        }
+
+        ApplyCompareFilter();
+    }
+
+    private void ApplyCompareFilter()
+    {
+        var q = _compareSearch.Trim();
+        CompareRows.Clear();
+
+        foreach (var r in _allDiffRows)
+        {
+            if (!_compareIncludeHidden && r.IsHidden) continue;
+            if (_compareDiffOnly && !r.IsDifferent) continue;
+            if (q.Length > 0 &&
+                !r.SettingName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !r.SubgroupName.Contains(q, StringComparison.OrdinalIgnoreCase))
+                continue;
+            CompareRows.Add(r);
+        }
+
+        int totalDiffs = _allDiffRows.Count(r => r.IsDifferent && (_compareIncludeHidden || !r.IsHidden));
+        CompareSummary = $"{CompareRows.Count} shown · {totalDiffs} differences";
+    }
+
+    public async Task CopyDiffRowToPlanAAsync(SettingDiffRow row)
+    {
+        var planA = ComparePlanA;
+        if (planA == null || !row.IsDifferent) return;
+
+        var err = await Task.Run(() =>
+        {
+            string? e = null;
+            if (row.AcDiffers) e ??= PowerApi.SetValue(planA.Guid, row.SubgroupId, row.SettingId, true, row.RawBAc);
+            if (row.DcDiffers) e ??= PowerApi.SetValue(planA.Guid, row.SubgroupId, row.SettingId, false, row.RawBDc);
+            if (e == null && planA.IsActive) e = PowerApi.SetActive(planA.Guid);
+            return e;
+        });
+
+        if (err != null)
+        {
+            Status = "Could not copy setting: " + err;
+            return;
+        }
+
+        row.PlanAAc = row.PlanBAc;
+        row.PlanADc = row.PlanBDc;
+        row.AcDiffers = false;
+        row.DcDiffers = false;
+        ApplyCompareFilter();
+
+        if (SelectedPlan?.Guid.Equals(planA.Guid, StringComparison.OrdinalIgnoreCase) == true)
+            await LoadPlanAsync(planA);
+
+        Status = $"Copied \"{row.SettingName}\" to {planA.Name}.";
+    }
+
+    #endregion
+
+    #region Diagnostics View
+
+    public string DiagnosticOutput
+    {
+        get => _diagnosticOutput;
+        set => Set(ref _diagnosticOutput, value);
+    }
+
+    public bool IsDiagnosticBusy
+    {
+        get => _isDiagnosticBusy;
+        private set => Set(ref _isDiagnosticBusy, value);
+    }
+
+    public async Task RunDiagnosticQueryAsync(string title, params string[] args)
+    {
+        if (IsDiagnosticBusy) return;
+        IsDiagnosticBusy = true;
+        DiagnosticOutput = $"Running powercfg {string.Join(' ', args)}…";
+
+        try
+        {
+            var (code, output) = await Task.Run(() => PowerCfg.Run(args));
+            DiagnosticOutput = $"=== {title} (exit {code}) ===\r\n\r\n" +
+                               (string.IsNullOrWhiteSpace(output) ? "(no output)" : output.Trim());
+        }
+        finally
+        {
+            IsDiagnosticBusy = false;
+        }
+    }
+
+    public async Task RunHtmlReportAsync(string title, string switchName, string fileName)
+    {
+        if (IsDiagnosticBusy) return;
+        IsDiagnosticBusy = true;
+        var path = Path.Combine(Path.GetTempPath(), fileName);
+        DiagnosticOutput = $"Generating {title}…";
+
+        try
+        {
+            var (ok, output) = await Task.Run(() => PowerCfg.RunReport(switchName, path));
+            if (!ok || !File.Exists(path))
+            {
+                DiagnosticOutput = $"Could not generate {title}.\r\n\r\n{output}";
+                return;
+            }
+
+            DiagnosticOutput = $"{title} saved to:\r\n{path}\r\n\r\nOpening in default browser…\r\n\r\n{output}";
+            try
+            {
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                DiagnosticOutput += $"\r\n\r\nCould not open browser: {ex.Message}";
+            }
+        }
+        finally
+        {
+            IsDiagnosticBusy = false;
+        }
+    }
+
+    public async Task RepairPowFileAsync(string sourcePath, string destPath)
+    {
+        if (IsDiagnosticBusy) return;
+        IsDiagnosticBusy = true;
+        DiagnosticOutput = $"Repairing {Path.GetFileName(sourcePath)}…";
+
+        try
+        {
+            var result = await Task.Run(() => ImportService.RepairFile(sourcePath, destPath));
+            if (!result.Ok)
+            {
+                DiagnosticOutput = $"Repair failed: {result.Error}";
+                Status = "Repair failed.";
+                return;
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine("Repaired .pow written to:");
+            sb.AppendLine("  " + destPath);
+            sb.AppendLine();
+            sb.AppendLine($"Settings removed (not defined on this PC): {result.Removed.Count}");
+            sb.AppendLine($"Values converted to REG_DWORD:             {result.Converted}");
+            if (result.Removed.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("Removed settings:");
+                foreach (var entry in result.Removed.Take(40)) sb.AppendLine("  " + entry);
+                if (result.Removed.Count > 40) sb.AppendLine($"  … {result.Removed.Count - 40} more");
+            }
+
+            DiagnosticOutput = sb.ToString().TrimEnd();
+            Status = "Repaired .pow saved to " + Path.GetFileName(destPath);
+        }
+        finally
+        {
+            IsDiagnosticBusy = false;
+        }
+    }
+
+    #endregion
 }

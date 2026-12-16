@@ -4,12 +4,12 @@ using Microsoft.Win32;
 namespace PowerPlanHub.Services;
 
 /// <summary>
-/// Works on a .pow file as a mounted registry hive, using backup/restore semantics so keys
-/// whose ACLs deny access (even to administrators) can still be read and rewritten.
+/// Works on a .pow file as a private mounted registry hive (RegLoadAppKey), using backup/restore
+/// semantics so keys whose ACLs deny access (even to administrators) can still be read and rewritten.
 ///
 /// Two things break modern Windows imports of plans made on another machine:
-///   1. settings GUIDs that do not exist on this PC (powercfg refuses the whole import),
-///   2. AC/DC indices stored as REG_BINARY instead of REG_DWORD.
+///   1. Setting GUIDs that do not exist on this PC (powercfg refuses the whole import),
+///   2. AC/DC indices stored as REG_BINARY / REG_QWORD / REG_SZ instead of REG_DWORD.
 /// Both are fixed here before powercfg ever sees the file.
 /// </summary>
 public static class PowRepair
@@ -28,9 +28,6 @@ public static class PowRepair
         Native.EnablePrivilege("SeBackupPrivilege");
         Native.EnablePrivilege("SeRestorePrivilege");
 
-        // The hive root of a foreign .pow often grants administrators read-only access, so ask for
-        // the maximum the ACL allows rather than for all access. Writes go through the subkeys,
-        // which are opened with backup/restore semantics.
         var status = 0;
         var root = IntPtr.Zero;
         for (var attempt = 0; attempt < 3; attempt++)
@@ -67,7 +64,7 @@ public static class PowRepair
         }
         finally
         {
-            Close(root);
+            Native.RegCloseKey(root);
         }
 
         return result;
@@ -92,8 +89,9 @@ public static class PowRepair
                 {
                     if (!DefinedOnThisPc(parentName, name))
                     {
-                        Native.NtDeleteKey(key);
-                        result.Removed.Add(parentName + "\\" + name);
+                        DeleteTree(key);
+                        if (Native.NtDeleteKey(key) == 0)
+                            result.Removed.Add(string.IsNullOrEmpty(parentName) ? name : parentName + "\\" + name);
                         continue;
                     }
 
@@ -103,7 +101,26 @@ public static class PowRepair
 
                 Walk(key, name, depth + 1, result);
 
-                if (SubKeyNames(key).Count == 0 && !HasValues(key)) Native.NtDeleteKey(key);
+                if (SubKeyNames(key).Count == 0 && !HasValues(key))
+                    Native.NtDeleteKey(key);
+            }
+            finally
+            {
+                Native.RegCloseKey(key);
+            }
+        }
+    }
+
+    private static void DeleteTree(IntPtr parent)
+    {
+        foreach (var child in SubKeyNames(parent))
+        {
+            if (Native.RegOpenKeyEx(parent, child, Native.BackupRestore, Native.KeyAllAccess, out var key) != 0)
+                continue;
+            try
+            {
+                DeleteTree(key);
+                Native.NtDeleteKey(key);
             }
             finally
             {
@@ -123,16 +140,28 @@ public static class PowRepair
 
     private static string SettingsPath(string? parent, string name)
         => string.IsNullOrEmpty(parent)
-            ? PowerRegistry.SettingsRoot + "\\" + name
-            : PowerRegistry.SettingsRoot + "\\" + parent + "\\" + name;
+            ? PowerApi.SettingsRoot + "\\" + name
+            : PowerApi.SettingsRoot + "\\" + parent + "\\" + name;
 
     private static void Fix(IntPtr key, string name, byte[]? data, int type, Result result)
     {
-        if (data == null || type != Native.RegBinary) return;
+        if (data == null || type == Native.RegDword) return;
 
-        var dword = new byte[4];
-        Array.Copy(data, dword, Math.Min(4, data.Length));
-        if (Native.RegSetValueEx(key, name, 0, Native.RegDword, dword, 4) == 0) result.Converted++;
+        byte[]? dword = null;
+        if (type == Native.RegBinary || type == Native.RegQword)
+        {
+            dword = new byte[4];
+            Array.Copy(data, dword, Math.Min(4, data.Length));
+        }
+        else if (type == Native.RegSz && data.Length >= 2)
+        {
+            var text = Encoding.Unicode.GetString(data).TrimEnd('\0').Trim();
+            if (uint.TryParse(text, out var parsed))
+                dword = BitConverter.GetBytes(parsed);
+        }
+
+        if (dword != null && Native.RegSetValueEx(key, name, 0, Native.RegDword, dword, 4) == 0)
+            result.Converted++;
     }
 
     private static List<string> SubKeyNames(IntPtr key)
@@ -166,16 +195,5 @@ public static class PowRepair
 
         var data = new byte[length];
         return Native.RegQueryValueEx(key, name, IntPtr.Zero, out type, data, ref length) == 0 ? data : null;
-    }
-
-    /// <summary>
-    /// Closing the app-key handle writes the hive back to the file and unloads it. There is no
-    /// separate unload call, so nothing can be left mounted under HKLM.
-    /// </summary>
-    private static void Close(IntPtr root)
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        Native.RegCloseKey(root);
     }
 }

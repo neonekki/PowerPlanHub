@@ -9,7 +9,7 @@ public static class Cli
 {
     public static int Run(string[] args)
     {
-        if (Native.AttachConsole(-1))
+        if (!Console.IsOutputRedirected && Native.AttachConsole(-1))
         {
             var writer = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
             Console.SetOut(writer);
@@ -32,48 +32,31 @@ public static class Cli
         var command = args[0].ToLowerInvariant();
         var rest = args.Skip(1).ToArray();
 
-        switch (command)
+        return command switch
         {
-            case "--help":
-            case "-h":
-            case "-?":
-            case "/?":
-                PrintHelp();
-                return 0;
+            "--help" or "-h" or "-?" or "/?" => PrintHelp(),
+            "--list" or "-l" => ListPlans(),
+            "--settings" => DumpSettings(rest),
+            "--import" => Import(rest),
+            "--repair" => Repair(rest),
+            "--activate" => Activate(rest),
+            "--export" => Export(rest),
+            "--delete" => Delete(rest),
+            _ => Unknown(args[0])
+        };
+    }
 
-            case "--list":
-            case "-l":
-                return ListPlans();
-
-            case "--settings":
-                return DumpSettings(rest);
-
-            case "--import":
-                return Import(rest);
-
-            case "--repair":
-                return Repair(rest);
-
-            case "--activate":
-                return Activate(rest);
-
-            case "--export":
-                return Export(rest);
-
-            case "--delete":
-                return Delete(rest);
-
-            default:
-                Console.WriteLine("Unknown argument: " + args[0]);
-                Console.WriteLine();
-                PrintHelp();
-                return 2;
-        }
+    private static int Unknown(string arg)
+    {
+        Console.WriteLine("Unknown argument: " + arg);
+        Console.WriteLine();
+        PrintHelp();
+        return 2;
     }
 
     private static int ListPlans()
     {
-        var plans = PowerRegistry.ReadPlans();
+        var plans = PowerApi.ReadPlans();
         if (plans.Count == 0)
         {
             Console.WriteLine("No power plans found.");
@@ -102,7 +85,7 @@ public static class Cli
 
         Console.WriteLine(plan.Name + "  (" + plan.Guid + ")" + (plan.IsActive ? "  [active]" : ""));
 
-        var groups = PlanLoader.Load(plan.Guid);
+        var groups = PowerApi.LoadSubgroups(plan.Guid);
         var total = 0;
         foreach (var group in groups)
         {
@@ -149,38 +132,18 @@ public static class Cli
 
         var source = Path.GetFullPath(args[0]);
         var destination = Path.GetFullPath(args[1]);
-        if (!File.Exists(source))
+        var result = ImportService.RepairFile(source, destination);
+        if (!result.Ok)
         {
-            Console.WriteLine("File not found: " + source);
+            Console.WriteLine("Repair failed: " + result.Error);
             return 1;
         }
 
-        var temp = Path.Combine(Path.GetTempPath(), "pph_repair_" + Guid.NewGuid().ToString("N") + ".pow");
-        try
-        {
-            File.Copy(source, temp, true);
-            File.SetAttributes(temp, FileAttributes.Normal);
-
-            var result = PowRepair.Repair(temp);
-            if (!result.Ok)
-            {
-                Console.WriteLine("Repair failed: " + result.Error);
-                return 1;
-            }
-
-            File.Copy(temp, destination, true);
-            File.SetAttributes(destination, FileAttributes.Normal);
-
-            Console.WriteLine("Repaired copy written to " + destination);
-            Console.WriteLine("Settings removed (not defined on this PC): " + result.Removed.Count);
-            Console.WriteLine("Values converted to REG_DWORD: " + result.Converted);
-            foreach (var entry in result.Removed.Take(40)) Console.WriteLine("  " + entry);
-            return 0;
-        }
-        finally
-        {
-            try { File.Delete(temp); } catch { /* disposable */ }
-        }
+        Console.WriteLine("Repaired copy written to " + destination);
+        Console.WriteLine("Settings removed (not defined on this PC): " + result.Removed.Count);
+        Console.WriteLine("Values converted to REG_DWORD: " + result.Converted);
+        foreach (var entry in result.Removed.Take(40)) Console.WriteLine("  " + entry);
+        return 0;
     }
 
     private static int Activate(string[] args)
@@ -194,7 +157,7 @@ public static class Cli
             return 1;
         }
 
-        var failure = PowerCfg.SetActive(plan.Guid);
+        var failure = PowerApi.SetActive(plan.Guid);
         if (failure != null)
         {
             Console.WriteLine("Could not activate: " + failure);
@@ -245,7 +208,7 @@ public static class Cli
             return 1;
         }
 
-        var failure = PowerCfg.Delete(plan.Guid);
+        var failure = PowerApi.Delete(plan.Guid);
         if (failure != null)
         {
             Console.WriteLine("Delete failed: " + failure);
@@ -259,7 +222,7 @@ public static class Cli
     private static PowerPlan? Resolve(string query, out string error)
     {
         error = "";
-        var plans = PowerRegistry.ReadPlans();
+        var plans = PowerApi.ReadPlans();
 
         var exact = plans.FirstOrDefault(p => p.Guid.Equals(query, StringComparison.OrdinalIgnoreCase));
         if (exact != null) return exact;
@@ -285,9 +248,9 @@ public static class Cli
         return 2;
     }
 
-    private static void PrintHelp()
+    private static int PrintHelp()
     {
-        Console.WriteLine("Power Plan Hub " + (typeof(Cli).Assembly.GetName().Version?.ToString(3) ?? "1.0.0"));
+        Console.WriteLine("Power Plan Hub " + (typeof(Cli).Assembly.GetName().Version?.ToString(3) ?? "2.0.0"));
         Console.WriteLine();
         Console.WriteLine("  PowerPlanHub.exe                            Open the app");
         Console.WriteLine("  PowerPlanHub.exe <file.pow>                 Open the app and import that plan");
@@ -300,5 +263,6 @@ public static class Cli
         Console.WriteLine("  PowerPlanHub.exe --delete <plan>");
         Console.WriteLine();
         Console.WriteLine("<plan> is a GUID, an exact name, or part of a name.");
+        return 0;
     }
 }

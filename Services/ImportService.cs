@@ -85,7 +85,7 @@ public static class ImportService
                 outcome.Notes.Add("This file is not a registry hive, so it was imported without a repair pass.");
             }
 
-            var guid = Guid.NewGuid().ToString();
+            var guid = Guid.NewGuid().ToString("D");
             var imported = PowerCfg.Run("/import", temp, guid);
             if (imported.ExitCode != 0)
             {
@@ -98,13 +98,13 @@ public static class ImportService
 
             if (activate)
             {
-                var activationError = PowerCfg.SetActive(guid);
+                var activationError = PowerApi.SetActive(guid);
                 outcome.Activated = activationError == null;
                 if (activationError != null)
                     outcome.Notes.Add("The plan could not be activated automatically (" + activationError + ").");
             }
 
-            outcome.PlanName = PowerRegistry.ReadPlanName(guid);
+            outcome.PlanName = PowerApi.ReadPlanName(guid);
             return outcome;
         }
         catch (Exception ex)
@@ -119,6 +119,35 @@ public static class ImportService
             {
                 try { File.Delete(temp); } catch { /* temp file is disposable */ }
             }
+        }
+    }
+
+    /// <summary>Repairs a .pow file in-place into a new destination file without importing it.</summary>
+    public static PowRepair.Result RepairFile(string sourcePath, string destinationPath)
+    {
+        if (!File.Exists(sourcePath))
+            return new PowRepair.Result { Ok = false, Error = "File not found: " + sourcePath };
+
+        var temp = Path.Combine(Path.GetTempPath(), "pph_repair_" + Guid.NewGuid().ToString("N") + ".pow");
+        try
+        {
+            Copy(sourcePath, temp);
+            if (!IsHiveFile(temp))
+                return new PowRepair.Result { Ok = false, Error = "File is not a valid Windows registry hive (.pow)." };
+
+            var result = PowRepair.Repair(temp);
+            if (!result.Ok) return result;
+
+            Copy(temp, destinationPath);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            return new PowRepair.Result { Ok = false, Error = ex.Message };
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch { /* disposable */ }
         }
     }
 

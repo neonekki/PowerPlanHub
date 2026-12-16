@@ -3,31 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:m="clr-namespace:PowerPlanHub.Models"
         Title="Power Plan Hub"
-        Width="1280" Height="840" MinWidth="1040" MinHeight="660"
+        Width="1260" Height="820" MinWidth="1020" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
-        Background="Transparent"
+        Background="{StaticResource Bg}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
 
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="52"
+        <WindowChrome CaptionHeight="50"
                       ResizeBorderThickness="6"
                       CornerRadius="0"
-                      GlassFrameThickness="-1"
+                      GlassFrameThickness="0"
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
-
-    <Window.Triggers>
-        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
-            <BeginStoryboard>
-                <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="ContentRoot" Storyboard.TargetProperty="Opacity"
-                                     From="0" To="1" Duration="0:0:0.22" />
-                </Storyboard>
-            </BeginStoryboard>
-        </EventTrigger>
-    </Window.Triggers>
 
     <Window.Resources>
 
@@ -55,13 +44,13 @@
                             TickFrequency="{Binding Increment}" IsSnapToTickEnabled="True"
                             Visibility="{Binding SliderVisibility}"
                             VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBox Grid.Column="1" Width="64" VerticalAlignment="Center"
+                    <TextBox Grid.Column="1" Width="72" VerticalAlignment="Center"
                              HorizontalContentAlignment="Right" FontFamily="{StaticResource MonoFont}" FontSize="12"
-                             Padding="7,4"
-                             Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:0}}" />
+                             Padding="7,4" KeyDown="NumericBox_KeyDown"
+                             Text="{Binding TextValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                     <TextBlock Grid.Column="2" Text="{Binding Units}" FontSize="10.5"
                                Foreground="{StaticResource Faint}" VerticalAlignment="Center"
-                               Margin="6,0,0,0" MaxWidth="42" TextTrimming="CharacterEllipsis"
+                               Margin="6,0,0,0" MaxWidth="46" TextTrimming="CharacterEllipsis"
                                Visibility="{Binding UnitsVisibility}" ToolTip="{Binding Units}" />
                 </Grid>
             </Grid>
@@ -72,9 +61,9 @@
             <Grid Margin="2,1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="200" />
-                    <ColumnDefinition Width="200" />
-                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="206" />
+                    <ColumnDefinition Width="206" />
+                    <ColumnDefinition Width="62" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
@@ -97,11 +86,9 @@
                 </StackPanel>
 
                 <ContentControl Grid.Column="1" Content="{Binding AcEditor}" VerticalAlignment="Center"
-                                Margin="0,0,12,0"
-                                ContentTemplate="{StaticResource ValueEditorTemplate}" />
+                                Margin="0,0,12,0" ContentTemplate="{StaticResource ValueEditorTemplate}" />
                 <ContentControl Grid.Column="2" Content="{Binding DcEditor}" VerticalAlignment="Center"
-                                Margin="0,0,8,0"
-                                ContentTemplate="{StaticResource ValueEditorTemplate}" />
+                                Margin="0,0,8,0" ContentTemplate="{StaticResource ValueEditorTemplate}" />
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right"
                             VerticalAlignment="Center">
@@ -124,10 +111,10 @@
 
         <!-- Collapsible Subgroup Header -->
         <DataTemplate DataType="{x:Type m:GroupHeader}">
-            <Button Style="{StaticResource GhostButton}" Padding="8,7" Margin="0,10,0,2"
+            <Button Style="{StaticResource GhostButton}" Padding="8,7" Margin="0,8,0,2"
                     HorizontalContentAlignment="Stretch" Tag="{Binding}" Click="GroupHeader_Click">
                 <DockPanel>
-                    <TextBlock Text="▸" FontSize="11" Foreground="{StaticResource Accent}"
+                    <TextBlock FontSize="11" Foreground="{StaticResource Accent}"
                                Margin="0,0,8,0" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -152,7 +139,7 @@
             </Button>
         </DataTemplate>
 
-        <!-- Power plan card -->
+        <!-- Power Plan Sidebar Card -->
         <DataTemplate x:Key="PlanItemTemplate" DataType="{x:Type m:PowerPlan}">
             <Grid ToolTip="{Binding Description}">
                 <Grid.ColumnDefinitions>
@@ -161,7 +148,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Border Width="34" Height="34" CornerRadius="9" BorderThickness="1">
+                <Border Width="32" Height="32" CornerRadius="8" BorderThickness="1">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Background" Value="{StaticResource PanelAlt}" />
@@ -174,7 +161,7 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <Path Width="15" Height="16" Stretch="Uniform" HorizontalAlignment="Center"
+                    <Path Width="14" Height="15" Stretch="Uniform" HorizontalAlignment="Center"
                           VerticalAlignment="Center" Data="{StaticResource IconBolt}">
                         <Path.Style>
                             <Style TargetType="Path">
@@ -190,7 +177,7 @@
                 </Border>
 
                 <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding ShortGuid}" FontFamily="{StaticResource MonoFont}" FontSize="10"
                                Foreground="{StaticResource Faint}" Margin="0,1,0,0" />
@@ -205,11 +192,10 @@
 
     </Window.Resources>
 
-    <Border x:Name="RootBorder" BorderBrush="{StaticResource Line}" BorderThickness="1"
-            Background="#A6000000">
+    <Border x:Name="RootBorder" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Bg}">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="52" />
+                <RowDefinition Height="50" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -218,301 +204,154 @@
             <Border Grid.Row="0" Background="{StaticResource Surface}"
                     BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
                 <Grid>
-                    <DockPanel LastChildFill="False" Margin="14,0,0,0">
-                        <!-- Brand + live power source -->
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="8" Margin="0,0,10,0">
-                                <Border.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Color="#FFFFFFFF" Offset="0" />
-                                        <GradientStop Color="#FF8E8E8E" Offset="1" />
-                                    </LinearGradientBrush>
-                                </Border.Background>
-                                <Path Width="13" Height="14" Stretch="Uniform" Fill="#FF0A0A0A"
-                                      Data="{StaticResource IconBolt}"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Text="Power Plan Hub" FontFamily="{StaticResource DisplayFont}"
-                                       FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Border Margin="8,0,0,0" Style="{StaticResource Chip}" Padding="6,2">
-                                <TextBlock Text="{Binding VersionLabel}" FontSize="10"
-                                           Foreground="{StaticResource Muted}" />
-                            </Border>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                            <!-- Live AC / Battery Pill -->
-                            <Border Margin="12,0,0,0" Padding="8,3" CornerRadius="10" VerticalAlignment="Center">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="{StaticResource GreenSoft}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsOnBattery}" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource AmberSoft}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <StackPanel Orientation="Horizontal">
-                                    <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Fill" Value="{StaticResource Green}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsOnBattery}" Value="True">
-                                                        <Setter Property="Fill" Value="{StaticResource Amber}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                    <TextBlock Text="{Binding PowerSourceLabel}" FontSize="10.5" FontWeight="SemiBold">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource Green}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsOnBattery}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource Amber}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
+                    <!-- Left: Brand + live power source -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                        <Border Width="26" Height="26" CornerRadius="7" Margin="0,0,9,0">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                    <GradientStop Color="#FF9A9A9A" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Path Width="12" Height="13" Stretch="Uniform" Fill="#FF0A0A0A"
+                                  Data="{StaticResource IconBolt}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="Power Plan Hub" FontFamily="{StaticResource DisplayFont}"
+                                   FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
 
-                        <!-- Command bar + caption buttons -->
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
-                                        WindowChrome.IsHitTestVisibleInChrome="True">
-                                <Button Style="{StaticResource CommandButton}" Click="Compare_Click" Margin="0,0,2,0"
-                                        AutomationProperties.Name="Compare plans"
-                                        ToolTip="Compare two power plans side by side">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="13" Height="12" Stretch="Uniform"
-                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                              StrokeThickness="1.5" Data="{StaticResource IconCompare}" />
-                                        <TextBlock Text="Compare" Margin="6,0,0,0"
-                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource CommandButton}" Click="Tools_Click" Margin="0,0,2,0"
-                                        AutomationProperties.Name="Diagnostics and tools"
-                                        ToolTip="Battery report, wake timers, sleep states, and backups">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="13" Height="13" Stretch="Uniform"
-                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                              StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                              Data="{StaticResource IconPulse}" />
-                                        <TextBlock Text="Diagnostics" Margin="6,0,0,0"
-                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource CommandButton}" Click="Refresh_Click" Margin="0,0,2,0"
-                                        AutomationProperties.Name="Refresh plans"
-                                        ToolTip="Reload power plans from Windows (F5)">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="13" Height="13" Stretch="Uniform"
-                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                              StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                              Data="{StaticResource IconRefresh}" />
-                                        <TextBlock Text="Refresh" Margin="6,0,0,0"
-                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource CommandButton}" Click="NewPlan_Click" Margin="0,0,2,0"
-                                        AutomationProperties.Name="New plan"
-                                        ToolTip="Create a plan from a Windows preset (including Ultimate Performance)">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="13" Height="13" Stretch="Uniform"
-                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                              StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                              Data="{StaticResource IconPlus}" />
-                                        <TextBlock Text="New Plan" Margin="6,0,0,0"
-                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource PrimaryButton}" Click="Import_Click" Padding="12,6"
-                                        AutomationProperties.Name="Import plan"
-                                        ToolTip="Import a .pow power plan">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="13" Height="13" Stretch="Uniform"
-                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                              StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                              Data="{StaticResource IconImport}" />
-                                        <TextBlock Text="Import .pow" Margin="6,0,0,0"
-                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                    </StackPanel>
-                                </Button>
+                        <Border Margin="12,0,0,0" Padding="8,3" CornerRadius="10" VerticalAlignment="Center">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{StaticResource GreenSoft}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsOnBattery}" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource AmberSoft}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{StaticResource Green}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsOnBattery}" Value="True">
+                                                    <Setter Property="Fill" Value="{StaticResource Amber}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock Text="{Binding PowerSourceLabel}" FontSize="10.5" FontWeight="SemiBold">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource Green}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsOnBattery}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource Amber}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
+                        </Border>
+                    </StackPanel>
 
-                            <Border Width="1" Height="20" Background="{StaticResource Line}" Margin="2,0,4,0" />
+                    <!-- Center: Segmented View Switcher -->
+                    <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="9" Padding="2"
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource NavTabRadio}" Content="Plans"
+                                         IsChecked="{Binding IsPlansTab}" />
+                            <RadioButton Style="{StaticResource NavTabRadio}" Content="Compare"
+                                         IsChecked="{Binding IsCompareTab}" />
+                            <RadioButton Style="{StaticResource NavTabRadio}" Content="Diagnostics"
+                                         IsChecked="{Binding IsDiagnosticsTab}" />
+                        </StackPanel>
+                    </Border>
 
-                            <Button Style="{StaticResource CaptionButton}" Click="Minimize_Click"
-                                    AutomationProperties.Name="Minimize" ToolTip="Minimize">
-                                <Path Width="10" Height="10" Stretch="Uniform"
+                    <!-- Right: Global Actions + Caption Buttons -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0"
+                                    WindowChrome.IsHitTestVisibleInChrome="True">
+                            <Button Style="{StaticResource CommandButton}" Click="Refresh_Click" Margin="0,0,2,0"
+                                    ToolTip="Reload power plans from Windows (F5)">
+                                <Path Width="13" Height="13" Stretch="Uniform"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1" Data="{StaticResource IconMinimize}" />
+                                      StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="{StaticResource IconRefresh}" />
                             </Button>
-                            <Button Style="{StaticResource CaptionButton}" Click="Maximize_Click"
-                                    AutomationProperties.Name="Maximize or restore" ToolTip="Maximize / Restore">
-                                <Path Width="9" Height="9" Stretch="Uniform"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1" Data="{StaticResource IconMaximize}" />
+                            <Button Style="{StaticResource CommandButton}" Click="NewPlan_Click" Margin="0,0,4,0"
+                                    ToolTip="Create a new plan from a Windows preset">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="12" Height="12" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="{StaticResource IconPlus}" />
+                                    <TextBlock Text="New Plan" Margin="6,0,0,0"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource CloseCaptionButton}" Click="Close_Click"
-                                    AutomationProperties.Name="Close" ToolTip="Close">
-                                <Path Width="9" Height="9" Stretch="Uniform"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.2" Data="{StaticResource IconClose}" />
+                            <Button Style="{StaticResource PrimaryButton}" Click="Import_Click" Padding="12,6"
+                                    ToolTip="Import &amp; auto-repair a .pow file (or drag &amp; drop anywhere)">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="12" Height="12" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="{StaticResource IconImport}" />
+                                    <TextBlock Text="Import .pow" Margin="6,0,0,0"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                </StackPanel>
                             </Button>
                         </StackPanel>
-                    </DockPanel>
 
-                    <ProgressBar VerticalAlignment="Bottom" Height="2" IsIndeterminate="True"
+                        <Border Width="1" Height="20" Background="{StaticResource Line}" Margin="2,0,4,0" />
+
+                        <Button Style="{StaticResource CaptionButton}" Click="Minimize_Click" ToolTip="Minimize">
+                            <Path Width="10" Height="10" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1" Data="{StaticResource IconMinimize}" />
+                        </Button>
+                        <Button Style="{StaticResource CaptionButton}" Click="Maximize_Click" ToolTip="Maximize / Restore">
+                            <Path x:Name="MaximizeGlyph" Width="9" Height="9" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1" Data="{StaticResource IconMaximize}" />
+                        </Button>
+                        <Button Style="{StaticResource CloseCaptionButton}" Click="Close_Click" ToolTip="Close">
+                            <Path Width="9" Height="9" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.2" Data="{StaticResource IconClose}" />
+                        </Button>
+                    </StackPanel>
+
+                    <ProgressBar Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="2" IsIndeterminate="True"
                                  Foreground="{StaticResource Accent}" Background="Transparent"
                                  BorderThickness="0" Visibility="{Binding BusyVisibility}" />
                 </Grid>
             </Border>
 
-            <!-- ============================= Workspace ============================= -->
-            <Grid Grid.Row="1" x:Name="ContentRoot">
-                <!-- Ambient backdrop: monochrome glows drifting slowly over the glass base.
-                     Pure XAML compositor animation: no timers, threads, or background work. -->
-                <Grid IsHitTestVisible="False" ClipToBounds="True">
-                    <Grid.Triggers>
-                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
-                            <BeginStoryboard>
-                                <Storyboard RepeatBehavior="Forever">
-                                    <DoubleAnimation Storyboard.TargetName="GlowShiftA" Storyboard.TargetProperty="X"
-                                                     From="-50" To="90" Duration="0:0:34" AutoReverse="True">
-                                        <DoubleAnimation.EasingFunction>
-                                            <SineEase EasingMode="EaseInOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                    <DoubleAnimation Storyboard.TargetName="GlowShiftA" Storyboard.TargetProperty="Y"
-                                                     From="-30" To="70" Duration="0:0:41" AutoReverse="True">
-                                        <DoubleAnimation.EasingFunction>
-                                            <SineEase EasingMode="EaseInOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                    <DoubleAnimation Storyboard.TargetName="GlowA" Storyboard.TargetProperty="Opacity"
-                                                     From="0.55" To="0.95" Duration="0:0:12" AutoReverse="True">
-                                        <DoubleAnimation.EasingFunction>
-                                            <SineEase EasingMode="EaseInOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
+            <!-- ============================= Main Content ============================= -->
+            <Grid Grid.Row="1">
 
-                                    <DoubleAnimation Storyboard.TargetName="GlowShiftB" Storyboard.TargetProperty="X"
-                                                     From="60" To="-80" Duration="0:0:46" AutoReverse="True">
-                                        <DoubleAnimation.EasingFunction>
-                                            <SineEase EasingMode="EaseInOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                    <DoubleAnimation Storyboard.TargetName="GlowShiftB" Storyboard.TargetProperty="Y"
-                                                     From="40" To="-60" Duration="0:0:52" AutoReverse="True">
-                                        <DoubleAnimation.EasingFunction>
-                                            <SineEase EasingMode="EaseInOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                    <DoubleAnimation Storyboard.TargetName="GlowB" Storyboard.TargetProperty="Opacity"
-                                                     From="0.9" To="0.4" Duration="0:0:15" AutoReverse="True">
-                                        <DoubleAnimation.EasingFunction>
-                                            <SineEase EasingMode="EaseInOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-
-                                    <DoubleAnimation Storyboard.TargetName="GlowC" Storyboard.TargetProperty="Opacity"
-                                                     From="0.15" To="0.45" Duration="0:0:19" AutoReverse="True">
-                                        <DoubleAnimation.EasingFunction>
-                                            <SineEase EasingMode="EaseInOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-
-                                    <DoubleAnimation Storyboard.TargetName="SheenShift" Storyboard.TargetProperty="X"
-                                                     From="-1400" To="2600" Duration="0:0:26">
-                                        <DoubleAnimation.EasingFunction>
-                                            <SineEase EasingMode="EaseInOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                </Storyboard>
-                            </BeginStoryboard>
-                        </EventTrigger>
-                    </Grid.Triggers>
-
-                    <!-- Soft vignette keeps text contrast at the edges -->
-                    <Border>
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#00000000" Offset="0" />
-                                <GradientStop Color="#1A000000" Offset="0.55" />
-                                <GradientStop Color="#40000000" Offset="1" />
-                            </LinearGradientBrush>
-                        </Border.Background>
-                    </Border>
-
-                    <Ellipse x:Name="GlowA" Width="580" Height="580" Opacity="0.8"
-                             HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-190,-230,0,0"
-                             RenderTransformOrigin="0.5,0.5">
-                        <Ellipse.RenderTransform>
-                            <TranslateTransform x:Name="GlowShiftA" />
-                        </Ellipse.RenderTransform>
-                        <Ellipse.Fill>
-                            <RadialGradientBrush>
-                                <GradientStop Color="#5CFFFFFF" Offset="0" />
-                                <GradientStop Color="#1FFFFFFF" Offset="0.45" />
-                                <GradientStop Color="#00FFFFFF" Offset="1" />
-                            </RadialGradientBrush>
-                        </Ellipse.Fill>
-                    </Ellipse>
-
-                    <Ellipse x:Name="GlowB" Width="680" Height="680" Opacity="0.7"
-                             HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-250,-290"
-                             RenderTransformOrigin="0.5,0.5">
-                        <Ellipse.RenderTransform>
-                            <TranslateTransform x:Name="GlowShiftB" />
-                        </Ellipse.RenderTransform>
-                        <Ellipse.Fill>
-                            <RadialGradientBrush>
-                                <GradientStop Color="#47FFFFFF" Offset="0" />
-                                <GradientStop Color="#17FFFFFF" Offset="0.5" />
-                                <GradientStop Color="#00FFFFFF" Offset="1" />
-                            </RadialGradientBrush>
-                        </Ellipse.Fill>
-                    </Ellipse>
-
-                    <Ellipse x:Name="GlowC" Width="820" Height="520" Opacity="0.3"
-                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Ellipse.Fill>
-                            <RadialGradientBrush>
-                                <GradientStop Color="#29FFFFFF" Offset="0" />
-                                <GradientStop Color="#00FFFFFF" Offset="1" />
-                            </RadialGradientBrush>
-                        </Ellipse.Fill>
-                    </Ellipse>
-
-                    <!-- Slow diagonal light sweep across the glass -->
-                    <Border Width="1100" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                            IsHitTestVisible="False" Opacity="0.55" RenderTransformOrigin="0.5,0.5">
-                        <Border.RenderTransform>
-                            <TranslateTransform x:Name="SheenShift" X="-1400" />
-                        </Border.RenderTransform>
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                <GradientStop Color="#00FFFFFF" Offset="0" />
-                                <GradientStop Color="#16FFFFFF" Offset="0.5" />
-                                <GradientStop Color="#00FFFFFF" Offset="1" />
-                            </LinearGradientBrush>
-                        </Border.Background>
-                    </Border>
-                </Grid>
-
-                <Grid Margin="16">
+                <!-- VIEW 1: PLANS & SETTINGS -->
+                <Grid Margin="14" Visibility="{Binding PlansVisibility}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="300" />
+                        <ColumnDefinition Width="280" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Sidebar: power plans -->
+                    <!-- Sidebar: Power Plans -->
                     <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
                             BorderThickness="1" CornerRadius="12" Padding="12">
                         <Grid>
@@ -559,7 +398,7 @@
                         </Grid>
                     </Border>
 
-                    <!-- Right pane: plan details & settings -->
+                    <!-- Right Pane: Plan Header + Settings -->
                     <Grid Grid.Column="1" Margin="14,0,0,0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -570,46 +409,34 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <!-- Plan header card -->
+                        <!-- Plan Header Card -->
                         <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
-                                BorderThickness="1" CornerRadius="12" Padding="16,14">
+                                BorderThickness="1" CornerRadius="12" Padding="16,12">
                             <Grid>
-                                <!-- View mode -->
+                                <!-- View Mode -->
                                 <Grid Visibility="{Binding IdentityViewVisibility}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
-                                    <Border Width="44" Height="44" CornerRadius="12" VerticalAlignment="Center">
-                                        <Border.Background>
-                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                <GradientStop Color="#FFFFFFFF" Offset="0" />
-                                                <GradientStop Color="#FF8E8E8E" Offset="1" />
-                                            </LinearGradientBrush>
-                                        </Border.Background>
-                                        <Path Width="20" Height="22" Stretch="Uniform" Fill="#FF0A0A0A"
-                                              Data="{StaticResource IconBolt}"
-                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-
-                                    <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                                    <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{Binding PlanName}" Style="{StaticResource DisplayTitle}"
-                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                       FontSize="19" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" />
                                             <Border Margin="10,0,0,0" Style="{StaticResource Chip}"
                                                     Background="{StaticResource GreenSoft}" VerticalAlignment="Center"
                                                     Visibility="{Binding SelectedPlan.IsActive, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
-                                                <TextBlock Text="ACTIVE PLAN" FontSize="9.5" FontWeight="Bold"
+                                                <TextBlock Text="ACTIVE" FontSize="9.5" FontWeight="Bold"
                                                            Foreground="{StaticResource Green}" />
                                             </Border>
                                         </StackPanel>
                                         <TextBlock Text="{Binding PlanDescription}" FontSize="12"
                                                    Foreground="{StaticResource Muted}" TextWrapping="Wrap"
-                                                   Margin="0,3,0,0" MaxHeight="36" TextTrimming="CharacterEllipsis" />
-                                        <Button Style="{StaticResource GhostButton}" Margin="0,5,0,0"
-                                                Padding="7,2" HorizontalAlignment="Left"
+                                                   Margin="0,3,0,0" MaxHeight="34" TextTrimming="CharacterEllipsis" />
+                                        <Button Style="{StaticResource GhostButton}" Margin="-6,4,0,0"
+                                                Padding="6,2" HorizontalAlignment="Left"
                                                 Click="CopyGuid_Click" ToolTip="Click to copy Plan GUID">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Width="10" Height="10" Stretch="Uniform"
@@ -622,22 +449,22 @@
                                         </Button>
                                     </StackPanel>
 
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Style="{StaticResource CommandButton}" Click="EditIdentity_Click"
                                                 Margin="0,0,6,0" IsEnabled="{Binding HasSelectedPlan}"
-                                                ToolTip="Edit the plan name and description">
+                                                ToolTip="Edit plan name and description">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Width="12" Height="12" Stretch="Uniform"
                                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                       StrokeThickness="1.5" Data="{StaticResource IconEdit}" />
-                                                <TextBlock Text="Edit Info" Margin="6,0,0,0"
+                                                <TextBlock Text="Rename" Margin="6,0,0,0"
                                                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                             </StackPanel>
                                         </Button>
                                         <Button Style="{StaticResource PrimaryButton}"
                                                 Click="Activate_Click" IsEnabled="{Binding CanActivate}">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Width="13" Height="13" Stretch="Uniform"
+                                                <Path Width="12" Height="12" Stretch="Uniform"
                                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                       StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                       Data="{StaticResource IconCheck}" />
@@ -648,7 +475,7 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Edit mode -->
+                                <!-- Edit Mode -->
                                 <Grid Visibility="{Binding IdentityEditVisibility}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -656,15 +483,17 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="PLAN NAME" Style="{StaticResource SectionLabel}" />
-                                        <TextBox Text="{Binding PlanName, UpdateSourceTrigger=PropertyChanged}"
-                                                 FontSize="14" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                        <TextBox x:Name="EditNameBox"
+                                                 Text="{Binding PlanName, UpdateSourceTrigger=PropertyChanged}"
+                                                 FontSize="13.5" FontWeight="SemiBold" Margin="0,4,0,0"
+                                                 KeyDown="IdentityBox_KeyDown" />
                                         <TextBlock Text="DESCRIPTION" Style="{StaticResource SectionLabel}"
-                                                   Margin="0,9,0,0" />
+                                                   Margin="0,8,0,0" />
                                         <TextBox Text="{Binding PlanDescription, UpdateSourceTrigger=PropertyChanged}"
-                                                 MinHeight="30" MaxHeight="56" TextWrapping="Wrap" AcceptsReturn="True"
-                                                 VerticalScrollBarVisibility="Auto" Margin="0,4,0,0" />
+                                                 MinHeight="28" MaxHeight="52" TextWrapping="Wrap"
+                                                 Margin="0,4,0,0" KeyDown="IdentityBox_KeyDown" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Width="120" Margin="14,0,0,0" VerticalAlignment="Bottom">
+                                    <StackPanel Grid.Column="1" Width="108" Margin="14,0,0,0" VerticalAlignment="Bottom">
                                         <Button Style="{StaticResource PrimaryButton}"
                                                 Click="SaveName_Click" Margin="0,0,0,6">
                                             <TextBlock Text="Save"
@@ -676,37 +505,34 @@
                             </Grid>
                         </Border>
 
-                        <!-- Import report banner -->
-                        <Border Grid.Row="1" Margin="0,10,0,0" Background="#CC0A0A0A" BorderBrush="#FF2A2A2A"
-                                BorderThickness="1" CornerRadius="12" Padding="14,12"
+                        <!-- Import Report Banner -->
+                        <Border Grid.Row="1" Margin="0,10,0,0" Background="{StaticResource PanelAlt}"
+                                BorderBrush="{StaticResource LineStrong}"
+                                BorderThickness="1" CornerRadius="10" Padding="14,10"
                                 Visibility="{Binding ReportVisibility}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="4" />
+                                    <ColumnDefinition Width="3" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Background="{StaticResource Accent}" CornerRadius="2"
+                                <Border Grid.Column="0" Background="{StaticResource Green}" CornerRadius="2"
                                         Margin="0,0,12,0" />
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="IMPORT REPORT" Style="{StaticResource SectionLabel}"
-                                               Foreground="{StaticResource Accent}" Margin="0,0,0,6" />
-                                    <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto"
-                                                  HorizontalScrollBarVisibility="Disabled">
+                                    <TextBlock Text="IMPORT &amp; REPAIR REPORT" Style="{StaticResource SectionLabel}"
+                                               Foreground="{StaticResource Green}" Margin="0,0,0,5" />
+                                    <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
                                         <TextBlock Text="{Binding Report}" FontFamily="{StaticResource MonoFont}"
-                                                   FontSize="11.5" Foreground="#FFC8C8C8" TextWrapping="Wrap" />
+                                                   FontSize="11.5" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
                                     </ScrollViewer>
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top"
-                                            Margin="10,0,0,0">
-                                    <Button Style="{StaticResource IconButton}" Click="CopyReport_Click"
-                                            ToolTip="Copy the report">
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,0,0,0">
+                                    <Button Style="{StaticResource IconButton}" Click="CopyReport_Click" ToolTip="Copy report">
                                         <Path Width="12" Height="12" Stretch="Uniform"
                                               Stroke="{StaticResource Muted}" StrokeThickness="1.5"
                                               Data="{StaticResource IconCopy}" />
                                     </Button>
-                                    <Button Style="{StaticResource IconButton}" Click="DismissReport_Click"
-                                            ToolTip="Dismiss">
+                                    <Button Style="{StaticResource IconButton}" Click="DismissReport_Click" ToolTip="Dismiss">
                                         <Path Width="10" Height="10" Stretch="Uniform"
                                               Stroke="{StaticResource Muted}" StrokeThickness="1.4"
                                               Data="{StaticResource IconClose}" />
@@ -715,8 +541,8 @@
                             </Grid>
                         </Border>
 
-                        <!-- Search + filters -->
-                        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                        <!-- Search + Filters -->
+                        <StackPanel Grid.Row="2" Margin="0,10,0,0">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -727,16 +553,16 @@
                                 <Grid Grid.Column="0" Margin="0,0,10,0">
                                     <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
                                              Padding="30,6,28,6" />
-                                    <Path Width="14" Height="14" Stretch="Uniform" Stroke="{StaticResource Faint}"
+                                    <Path Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource Faint}"
                                           StrokeThickness="1.6" HorizontalAlignment="Left" Margin="11,0,0,0"
                                           IsHitTestVisible="False" Data="{StaticResource IconSearch}" />
-                                    <TextBlock Text="Search settings…  (Ctrl+F)" IsHitTestVisible="False"
+                                    <TextBlock Text="Search settings… (Ctrl+F)" IsHitTestVisible="False"
                                                Foreground="{StaticResource Faint}" FontSize="12"
                                                Margin="32,0,0,0" VerticalAlignment="Center"
                                                Visibility="{Binding SearchEmpty}" />
                                     <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Right"
                                             Width="24" Height="24" Padding="0" Margin="0,0,3,0" Click="ClearSearch_Click"
-                                            Visibility="{Binding HasSearch}" ToolTip="Clear search">
+                                            Visibility="{Binding HasSearch}" ToolTip="Clear search (Esc)">
                                         <Path Width="8" Height="8" Stretch="Uniform" Stroke="{StaticResource Muted}"
                                               StrokeThickness="1.5" Data="{StaticResource IconClose}" />
                                     </Button>
@@ -762,62 +588,53 @@
                                 </Border>
                             </Grid>
 
-                            <DockPanel Margin="0,8,0,0">
+                            <DockPanel Margin="0,6,0,0">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button Style="{StaticResource CommandButton}" Click="CopyAllAcToDc_Click"
-                                            Margin="0,0,4,0"
+                                            Margin="0,0,4,0" Padding="8,4"
                                             ToolTip="Copy Plugged In (AC) values to On Battery (DC) for all shown settings">
                                         <StackPanel Orientation="Horizontal">
-                                            <Path Width="12" Height="12" Stretch="Uniform"
+                                            <Path Width="11" Height="11" Stretch="Uniform"
                                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                  Data="{StaticResource IconSync}" />
-                                            <TextBlock Text="AC → DC" Margin="6,0,0,0"
+                                                  StrokeThickness="1.6" Data="{StaticResource IconSync}" />
+                                            <TextBlock Text="AC → DC" Margin="5,0,0,0" FontSize="11.5"
                                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                         </StackPanel>
                                     </Button>
                                     <Button Style="{StaticResource CommandButton}" Click="ResetAll_Click"
-                                            Margin="0,0,4,0"
+                                            Margin="0,0,4,0" Padding="8,4"
                                             ToolTip="Reset all modified settings in this plan to Windows defaults">
                                         <StackPanel Orientation="Horizontal">
-                                            <Path Width="12" Height="12" Stretch="Uniform"
+                                            <Path Width="11" Height="11" Stretch="Uniform"
                                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                  Data="{StaticResource IconReset}" />
-                                            <TextBlock Text="Reset" Margin="6,0,0,0"
+                                                  StrokeThickness="1.6" Data="{StaticResource IconReset}" />
+                                            <TextBlock Text="Reset Modified" Margin="5,0,0,0" FontSize="11.5"
                                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                         </StackPanel>
                                     </Button>
                                     <Button Style="{StaticResource CommandButton}" Click="ToggleAllGroups_Click"
-                                            ToolTip="Expand or collapse all subgroups">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Width="10" Height="8" Stretch="Uniform"
-                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                  Data="{StaticResource IconChevron}" />
-                                            <TextBlock Text="Groups" Margin="6,0,0,0"
-                                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                        </StackPanel>
+                                            Padding="8,4" ToolTip="Expand or collapse all subgroups">
+                                        <TextBlock Text="{Binding CollapseToggleLabel}" FontSize="11.5"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Button>
                                 </StackPanel>
 
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Ellipse Width="6" Height="6" Fill="{StaticResource Green}" Margin="2,0,7,0"
                                              VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding SettingsCountLabel}" Style="{StaticResource Caption}" />
-                                    <TextBlock Text="·  Changes apply automatically" Style="{StaticResource Caption}"
-                                               Foreground="{StaticResource Faint}" Margin="8,0,0,0" />
+                                    <TextBlock Text="Changes apply live via native Windows power API" Style="{StaticResource Caption}"
+                                               Foreground="{StaticResource Faint}" />
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
 
-                        <!-- Column header strip -->
-                        <Grid Grid.Row="3" Margin="16,10,22,4">
+                        <!-- Column Headers -->
+                        <Grid Grid.Row="3" Margin="16,8,22,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="200" />
-                                <ColumnDefinition Width="200" />
-                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="206" />
+                                <ColumnDefinition Width="206" />
+                                <ColumnDefinition Width="62" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="SETTING" Style="{StaticResource SectionLabel}" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
@@ -834,7 +651,7 @@
                                        HorizontalAlignment="Right" />
                         </Grid>
 
-                        <!-- Settings list -->
+                        <!-- Settings List -->
                         <Border Grid.Row="4" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
                                 BorderThickness="1" CornerRadius="12" Padding="6,6,2,6">
                             <Grid>
@@ -842,61 +659,373 @@
 
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
                                             Visibility="{Binding NoPlanVisibility}" IsHitTestVisible="False">
-                                    <Border Width="52" Height="52" CornerRadius="14" Background="{StaticResource PanelAlt}"
-                                            BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                            HorizontalAlignment="Center">
-                                        <Path Width="20" Height="22" Stretch="Uniform" Fill="{StaticResource Faint}"
-                                              Data="{StaticResource IconBolt}"
-                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
                                     <TextBlock Text="No plan selected" FontSize="14" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" Margin="0,12,0,0" />
-                                    <TextBlock Text="Choose a power plan on the left to begin tuning."
-                                               Style="{StaticResource Caption}" HorizontalAlignment="Center"
-                                               Margin="0,4,0,0" />
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Choose a power plan on the left to begin editing."
+                                               Style="{StaticResource Caption}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Setting inspector -->
-                        <Border Grid.Row="5" Margin="0,8,0,0" Background="{StaticResource Surface}"
-                                BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10"
-                                Padding="14,9" Visibility="{Binding InspectorVisibility}">
+                        <!-- Fixed-height Inspector Strip (no layout jump) -->
+                        <Border Grid.Row="5" Height="56" Margin="0,8,0,0" Background="{StaticResource Surface}"
+                                BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="14,8">
                             <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Ellipse Width="6" Height="6" Fill="{StaticResource Accent}" Margin="0,0,7,0"
-                                                 VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding InspectedSetting.Name}" FontSize="12"
-                                                   FontWeight="SemiBold" Foreground="{StaticResource Accent}" />
-                                        <TextBlock Text=" · " FontSize="12" Foreground="{StaticResource Faint}" />
-                                        <TextBlock Text="{Binding InspectedSetting.SubgroupName}" FontSize="11.5"
-                                                   Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                                <TextBlock Text="Select any setting above to inspect its Windows description, default values, and GUID."
+                                           Style="{StaticResource Caption}" Foreground="{StaticResource Faint}"
+                                           VerticalAlignment="Center" Visibility="{Binding InspectorPlaceholderVisibility}" />
+
+                                <Grid Visibility="{Binding InspectorContentVisibility}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding InspectedSetting.Name}" FontSize="12"
+                                                       FontWeight="SemiBold" Foreground="{StaticResource Text}" />
+                                            <TextBlock Text=" · " FontSize="12" Foreground="{StaticResource Faint}" />
+                                            <TextBlock Text="{Binding InspectedSetting.SubgroupName}" FontSize="11.5"
+                                                       Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding InspectedSetting.Description}" FontSize="11.5"
+                                                   Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding InspectedSetting.Description}" Margin="0,2,16,0" />
                                     </StackPanel>
-                                    <TextBlock Text="{Binding InspectedSetting.Description}" FontSize="11.5"
-                                               Foreground="{StaticResource Muted}" TextWrapping="Wrap"
-                                               Margin="0,3,16,0" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding InspectedSetting.DefaultSummary}" FontSize="11"
-                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right" />
-                                    <TextBlock Text="{Binding InspectedSetting.SettingId}" FontSize="10"
-                                               FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource Faint}"
-                                               HorizontalAlignment="Right" Margin="0,2,0,0" />
-                                </StackPanel>
+                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding InspectedSetting.DefaultSummary}" FontSize="11"
+                                                   Foreground="{StaticResource Muted}" HorizontalAlignment="Right" />
+                                        <TextBlock Text="{Binding InspectedSetting.SettingId}" FontSize="10"
+                                                   FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource Faint}"
+                                                   HorizontalAlignment="Right" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
                             </Grid>
                         </Border>
                     </Grid>
                 </Grid>
+
+                <!-- VIEW 2: COMPARE PLANS (ACTIONABLE DIFF) -->
+                <Grid Margin="16" Visibility="{Binding CompareVisibility}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Plan A vs Plan B -->
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="48" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                                BorderThickness="1" CornerRadius="12" Padding="14,11">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="7" Height="7" Fill="{StaticResource Accent}" Margin="0,0,7,0"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock Text="PLAN A · TARGET" Style="{StaticResource SectionLabel}"
+                                               Foreground="{StaticResource Accent}" />
+                                </StackPanel>
+                                <ComboBox Margin="0,8,0,0" ItemsSource="{Binding Plans}"
+                                          SelectedItem="{Binding ComparePlanA, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Width="32" Height="32" CornerRadius="16"
+                                Background="{StaticResource PanelAlt}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="vs" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Faint}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+
+                        <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                                BorderThickness="1" CornerRadius="12" Padding="14,11">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="7" Height="7" Fill="{StaticResource Green}" Margin="0,0,7,0"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock Text="PLAN B · REFERENCE" Style="{StaticResource SectionLabel}"
+                                               Foreground="{StaticResource Green}" />
+                                </StackPanel>
+                                <ComboBox Margin="0,8,0,0" ItemsSource="{Binding Plans}"
+                                          SelectedItem="{Binding ComparePlanB, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Filter Bar -->
+                    <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="12" Padding="14,9" Margin="0,0,0,10">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding CompareSummary}"
+                                       FontSize="11.5" Foreground="{StaticResource Muted}"
+                                       VerticalAlignment="Center" Margin="14,0,0,0" />
+
+                            <Grid DockPanel.Dock="Right" Width="260" Margin="12,0,0,0">
+                                <TextBox Text="{Binding CompareSearch, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="30,6,10,6" ToolTip="Filter compared settings" />
+                                <Path Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource Faint}"
+                                      StrokeThickness="1.6" HorizontalAlignment="Left" Margin="11,0,0,0"
+                                      IsHitTestVisible="False" Data="{StaticResource IconSearch}" />
+                            </Grid>
+
+                            <CheckBox Content="Differences only" IsChecked="{Binding CompareDiffOnly, Mode=TwoWay}"
+                                      VerticalAlignment="Center" Margin="0,0,20,0" />
+                            <CheckBox Content="Include hidden settings" IsChecked="{Binding CompareIncludeHidden, Mode=TwoWay}"
+                                      VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Column Headers -->
+                    <Grid Grid.Row="2" Margin="16,0,22,5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.5*" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="96" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="SETTING" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Grid.Column="1" Text="PLAN A (AC / DC)" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Grid.Column="2" Text="PLAN B (AC / DC)" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Grid.Column="3" Text="ACTION" Style="{StaticResource SectionLabel}" HorizontalAlignment="Right" />
+                    </Grid>
+
+                    <!-- Diff List -->
+                    <Border Grid.Row="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="12" Padding="6">
+                        <ListBox ItemsSource="{Binding CompareRows}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type m:SettingDiffRow}">
+                                    <Grid Margin="2,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.5*" />
+                                            <ColumnDefinition Width="1*" />
+                                            <ColumnDefinition Width="1*" />
+                                            <ColumnDefinition Width="96" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="5" Height="5" Fill="{StaticResource Amber}" Margin="0,0,7,0"
+                                                         VerticalAlignment="Center"
+                                                         Visibility="{Binding IsDifferent, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock Text="{Binding SettingName}" FontSize="12.5" FontWeight="Medium"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding SubgroupName}" FontSize="10.5"
+                                                       Foreground="{StaticResource Faint}" TextTrimming="CharacterEllipsis"
+                                                       Margin="0,1,0,0" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
+                                            <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis">
+                                                <Run Text="AC  " Foreground="{StaticResource Faint}" />
+                                                <Run Text="{Binding PlanAAc, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+                                                <Run Text="DC  " Foreground="{StaticResource Faint}" />
+                                                <Run Text="{Binding PlanADc, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis">
+                                                <Run Text="AC  " Foreground="{StaticResource Faint}" />
+                                                <Run Text="{Binding PlanBAc, Mode=OneWay}">
+                                                    <Run.Style>
+                                                        <Style TargetType="Run">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding AcDiffers}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource Amber}" />
+                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Run.Style>
+                                                </Run>
+                                            </TextBlock>
+                                            <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+                                                <Run Text="DC  " Foreground="{StaticResource Faint}" />
+                                                <Run Text="{Binding PlanBDc, Mode=OneWay}">
+                                                    <Run.Style>
+                                                        <Style TargetType="Run">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding DcDiffers}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource Amber}" />
+                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Run.Style>
+                                                </Run>
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <Button Grid.Column="3" Content="← Copy" Padding="8,4" FontSize="11"
+                                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Tag="{Binding}" Click="CopyDiffToPlanA_Click"
+                                                Visibility="{Binding IsDifferent, Converter={StaticResource BoolToVis}}"
+                                                ToolTip="Copy Plan B's AC &amp; DC values into Plan A" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Grid>
+
+                <!-- VIEW 3: DIAGNOSTICS & MAINTENANCE -->
+                <Grid Margin="16" Visibility="{Binding DiagnosticsVisibility}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="QUICK DIAGNOSTICS" Style="{StaticResource SectionLabel}" Margin="0,0,0,9" />
+                            <WrapPanel>
+                                <Button Click="LastWake_Click" Margin="0,0,8,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Muted}"
+                                              StrokeThickness="1.6" Data="{StaticResource IconPulse}" />
+                                        <TextBlock Text="Last Wake" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="WakeTimers_Click" Margin="0,0,8,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Muted}"
+                                              StrokeThickness="1.6" Data="{StaticResource IconRefresh}" />
+                                        <TextBlock Text="Wake Timers" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="WakeDevices_Click" Margin="0,0,8,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Muted}"
+                                              StrokeThickness="1.6" Data="{StaticResource IconCompare}" />
+                                        <TextBlock Text="Wake-Armed Devices" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="SleepStates_Click" Margin="0,0,8,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Muted}"
+                                              StrokeThickness="1.6" Data="{StaticResource IconInfo}" />
+                                        <TextBlock Text="Available Sleep States" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="REPORTS, REPAIR &amp; BACKUP" Style="{StaticResource SectionLabel}" Margin="0,0,0,9" />
+                            <WrapPanel>
+                                <Button Click="RepairPow_Click" Margin="0,0,8,4"
+                                        ToolTip="Repair a broken .pow file and save a clean copy without importing it">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Green}"
+                                              StrokeThickness="1.5" Data="{StaticResource IconWrench}" />
+                                        <TextBlock Text="Repair .pow File…" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="BackupAll_Click" Margin="0,0,8,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Muted}"
+                                              StrokeThickness="1.6" Data="{StaticResource IconExport}" />
+                                        <TextBlock Text="Backup All Plans…" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="BatteryReport_Click" Margin="0,0,8,4" IsEnabled="{Binding HasBattery}"
+                                        ToolTip="Generate a Windows HTML battery report (laptops / devices with a battery)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Muted}"
+                                              StrokeThickness="1.6" Data="{StaticResource IconPulse}" />
+                                        <TextBlock Text="Battery Report (HTML)" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="SleepStudy_Click" Margin="0,0,8,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Muted}"
+                                              StrokeThickness="1.6" Data="{StaticResource IconPulse}" />
+                                        <TextBlock Text="Sleep Study (HTML)" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource DangerButton}" Click="RestoreDefaults_Click" Margin="0,0,8,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Stroke="{StaticResource Red}"
+                                              StrokeThickness="1.6" Data="{StaticResource IconReset}" />
+                                        <TextBlock Text="Restore Default Schemes" Margin="6,0,0,0"
+                                                   Foreground="{StaticResource Red}" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="12" Padding="14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Content="Copy Output" Click="CopyDiagnosticOutput_Click"
+                                        Padding="10,4" FontSize="11.5" />
+                                <TextBlock Text="OUTPUT" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <TextBox IsReadOnly="True" Background="Transparent" BorderThickness="0"
+                                         FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                         Foreground="{StaticResource Text}" TextWrapping="Wrap" Padding="0"
+                                         Text="{Binding DiagnosticOutput, Mode=OneWay}" />
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Drag & Drop Overlay -->
+                <Border x:Name="DropOverlay" Background="#D909090B" Visibility="Collapsed" IsHitTestVisible="False">
+                    <Border BorderBrush="{StaticResource Accent}" BorderThickness="2" CornerRadius="16"
+                            Padding="36,24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Background="{StaticResource Panel}">
+                        <StackPanel HorizontalAlignment="Center">
+                            <Path Width="28" Height="28" Stretch="Uniform" Stroke="{StaticResource Accent}"
+                                  StrokeThickness="1.8" Data="{StaticResource IconImport}"
+                                  HorizontalAlignment="Center" Margin="0,0,0,10" />
+                            <TextBlock Text="Drop .pow file(s) to repair &amp; import" FontSize="15" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="Broken settings and REG_BINARY values are fixed automatically."
+                                       Style="{StaticResource Caption}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Border>
+
             </Grid>
 
             <!-- ============================= Status Bar ============================= -->
             <Border Grid.Row="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
-                    BorderThickness="0,1,0,0" Padding="16,7">
+                    BorderThickness="0,1,0,0" Padding="16,6">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <TextBlock Text="{Binding MachineLabel}" FontSize="10.5" Foreground="{StaticResource Faint}"
@@ -906,7 +1035,7 @@
 
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding Status}" FontSize="11.5" Foreground="{StaticResource Muted}"
-                                   TextTrimming="CharacterEllipsis" Margin="0,0,16,0" VerticalAlignment="Center" />
+                                   TextTrimming="CharacterEllipsis" Margin="0,0,14,0" VerticalAlignment="Center" />
                         <Border Style="{StaticResource Chip}" Padding="7,1" Margin="0,0,6,0">
                             <TextBlock Text="{Binding SettingsCountLabel}" FontSize="10.5"
                                        Foreground="{StaticResource Faint}" />
